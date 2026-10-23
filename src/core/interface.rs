@@ -46,7 +46,7 @@ pub enum Commands {
         /// Question for the model
         prompt: Vec<String>,
         /// Path to the MCP configuration file
-        #[arg(long)]
+        #[arg(long, value_hint = clap::ValueHint::FilePath)]
         config: Option<String>,
         /// List the servers of the configuration
         #[arg(long)]
@@ -72,16 +72,18 @@ pub enum RepoCommands {
     /// Generate a commit message
     Commit {
         /// Hint text or path to a text file
-        #[arg(long)]
+        // FilePath rather than AnyPath: clap_complete only enables bash's
+        // filename handling, which appends a slash to directories, for FilePath.
+        #[arg(long, value_hint = clap::ValueHint::FilePath)]
         hint: Option<String>,
         /// Project context text or path to a text file
-        #[arg(long)]
+        #[arg(long, value_hint = clap::ValueHint::FilePath)]
         context: Option<String>,
         /// Path to a custom commit convention file
-        #[arg(short = 'c', long)]
+        #[arg(short = 'c', long, value_hint = clap::ValueHint::FilePath)]
         convention: Option<String>,
         /// Files or directories to limit the diff to
-        #[arg(value_name = "FILE")]
+        #[arg(value_name = "FILE", value_hint = clap::ValueHint::FilePath)]
         files: Vec<String>,
     },
 }
