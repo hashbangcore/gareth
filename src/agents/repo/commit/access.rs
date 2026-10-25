@@ -23,7 +23,6 @@ fn template(
             instruction(hint.is_some(), context.is_some()),
         ),
         ("CONVENTION", convention_text.to_string()),
-        ("SKELETON", Prompt::Skeleton.text().to_string()),
     ];
 
     if let Some(context) = context {
@@ -72,10 +71,7 @@ fn note(files: &[String]) -> String {
     if files.is_empty() {
         return String::new();
     }
-    format!(
-        "Only the changes under the selected files are shown: {}",
-        files.join(", ")
-    )
+    format!(" {}",files.join(", "))
 }
 
 /// Builds the repository status, noting the files it was limited to.
@@ -170,7 +166,11 @@ pub async fn dispatch(
         return Err("no changes staged for commit".into());
     }
 
-    println!("{}\n\n\n{}", result.trim_end(), comment(&convention_text));
+    println!(
+        "{}\n\n\n{}",
+        result.trim_end(),
+        comment(Prompt::TypesAndScopes.text())
+    );
 
     Ok(())
 }

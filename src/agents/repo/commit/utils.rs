@@ -11,24 +11,24 @@ pub enum Prompt {
     Hint,
     /// The instructions to write the commit message.
     Instruction,
-    /// The shape of the commit message.
-    Skeleton,
+    /// The types and scopes shown commented under the result.
+    TypesAndScopes,
 }
 
 impl Prompt {
     /// Returns the text of the prompt.
     pub fn text(self) -> &'static str {
         match self {
-            Self::Convention => include_str!("prompts/convention.txt"),
-            Self::Context => include_str!("prompts/context.txt"),
-            Self::Hint => include_str!("prompts/hint.txt"),
-            Self::Instruction => include_str!("prompts/instruction.txt"),
-            Self::Skeleton => include_str!("prompts/skeleton.txt"),
+            Self::Convention => include_str!("prompts/convention.md"),
+            Self::Context => include_str!("prompts/context.md"),
+            Self::Hint => include_str!("prompts/hint.md"),
+            Self::Instruction => include_str!("prompts/instruction.md"),
+            Self::TypesAndScopes => include_str!("prompts/types_and_scopes.md"),
         }
     }
 }
 
-/// Comments every line, used to show the convention under the result.
+/// Comments every line, used to show the types and scopes under the result.
 pub fn comment(text: &str) -> String {
     text.lines()
         .map(|line| format!("# {line}"))
