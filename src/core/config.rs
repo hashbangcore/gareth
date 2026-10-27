@@ -8,7 +8,7 @@ use crate::util::env::env_var;
 /// Gareth is provider agnostic: endpoint, model and key always come from the
 /// environment, there is no built-in provider.
 pub struct Config {
-    /// URL of the chat completions endpoint.
+    /// Base URL of the API, ending at its version path.
     pub endpoint: String,
     /// Name of the model to use.
     pub model: String,

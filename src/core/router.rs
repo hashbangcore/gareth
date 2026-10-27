@@ -346,7 +346,7 @@ impl Service {
         Ok(Self {
             http,
             apikey: config.apikey,
-            endpoint: config.endpoint,
+            endpoint: chat_completions_endpoint(&config.endpoint)?,
             model: config.model,
         })
     }
@@ -449,6 +449,20 @@ impl Service {
         send_trace(":: RESPONSE ::", &describe_turn(&turn)).await;
         Ok(turn)
     }
+}
+
+/// Appends the OpenAI-compatible chat completions route to an API base URL.
+fn chat_completions_endpoint(base_url: &str) -> Result<String, ServiceError> {
+    let mut url = reqwest::Url::parse(base_url)
+        .map_err(|error| ServiceError::Config(format!("invalid GARETH_URL: {error}")))?;
+
+    url.path_segments_mut()
+        .map_err(|_| ServiceError::Config("GARETH_URL cannot be a base URL".to_string()))?
+        .pop_if_empty()
+        .push("chat")
+        .push("completions");
+
+    Ok(url.to_string())
 }
 
 /// Describes the conversation and the tools for the trace.
@@ -604,6 +618,22 @@ fn non_empty(text: &str) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn appends_chat_completions_to_the_api_base_url() {
+        assert_eq!(
+            chat_completions_endpoint("https://example.ai/v1").unwrap(),
+            "https://example.ai/v1/chat/completions"
+        );
+    }
+
+    #[test]
+    fn appends_chat_completions_after_a_trailing_slash_and_keeps_query_parameters() {
+        assert_eq!(
+            chat_completions_endpoint("https://provider.test/api/v1/?key=value").unwrap(),
+            "https://provider.test/api/v1/chat/completions?key=value"
+        );
+    }
 
     /// A completion body as an OpenAI-compatible server would return it.
     const OK_BODY: &str = r#"{"id":"chatcmpl-1","object":"chat.completion","created":1,"model":"qwen2.5:0.5b","choices":[{"index":0,"message":{"role":"assistant","content":"Hello, my name is Qwen"},"finish_reason":"stop"}],"usage":{"prompt_tokens":36,"completion_tokens":20,"total_tokens":56}}"#;
