@@ -28,7 +28,7 @@ impl Prompt {
     }
 }
 
-/// Comments every line, used to show the types and scopes under the result.
+/// Comments every line for display under a generated commit message.
 pub fn comment(text: &str) -> String {
     text.lines()
         .map(|line| format!("# {line}"))

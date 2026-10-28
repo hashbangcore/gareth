@@ -118,6 +118,12 @@ fn convention_text(path: Option<&str>) -> Result<String, Box<dyn std::error::Err
     }
 }
 
+/// Formats the generated message with its applicable commit guidance.
+fn commit_output(message: &str, convention: Option<&str>) -> String {
+    let guidance = convention.unwrap_or_else(|| Prompt::TypesAndScopes.text());
+    format!("{}\n\n\n{}", message.trim_end(), comment(guidance))
+}
+
 /// Builds a commit prompt, calls the model, and prints the final message.
 ///
 /// # Errors
@@ -167,9 +173,8 @@ pub async fn dispatch(
     }
 
     println!(
-        "{}\n\n\n{}",
-        result.trim_end(),
-        comment(Prompt::TypesAndScopes.text())
+        "{}",
+        commit_output(&result, convention_path.map(|_| convention_text.as_str()))
     );
 
     Ok(())
@@ -177,7 +182,8 @@ pub async fn dispatch(
 
 #[cfg(test)]
 mod tests {
-    use super::{NO_CHANGES, note, resolve_text, status_for, template};
+    use super::super::utils::{Prompt, comment};
+    use super::{NO_CHANGES, commit_output, note, resolve_text, status_for, template};
 
     const CONVENTION: &str = "feat: new user-visible functionality";
     const STATUS: &str = "no staged changes";
@@ -258,6 +264,28 @@ mod tests {
     #[test]
     fn does_not_note_any_file_when_the_whole_index_is_described() {
         assert!(note(&[]).is_empty());
+    }
+
+    #[test]
+    fn prints_the_custom_convention_when_provided() {
+        assert_eq!(
+            commit_output(
+                "feat: update config",
+                Some("custom convention\nsecond rule\n")
+            ),
+            "feat: update config\n\n\n# custom convention\n# second rule"
+        );
+    }
+
+    #[test]
+    fn prints_types_and_scopes_without_a_custom_convention() {
+        assert_eq!(
+            commit_output("feat: update config", None),
+            format!(
+                "feat: update config\n\n\n{}",
+                comment(Prompt::TypesAndScopes.text())
+            )
+        );
     }
 
     #[test]
