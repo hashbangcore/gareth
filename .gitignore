@@ -5,3 +5,4 @@ outputs/
 target/
 result
 .envrc
+playground/
