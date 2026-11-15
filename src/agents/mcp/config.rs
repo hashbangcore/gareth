@@ -162,7 +162,7 @@ impl Config {
             .or_else(|| env_var("HOME").map(|home| PathBuf::from(home).join(".config")))
             .unwrap_or_else(|| PathBuf::from(".config"));
 
-        base.join("gareth").join("mcp.json")
+        base.join("gareth").join("config.json")
     }
 }
 
@@ -276,7 +276,7 @@ mod tests {
             }
         }"#;
 
-        let config = parse(Path::new("mcp.json"), text).unwrap();
+        let config = parse(Path::new("config.json"), text).unwrap();
 
         assert_eq!(config.servers.len(), 2);
         assert!(
@@ -320,7 +320,7 @@ mod tests {
             }
         }"#;
 
-        let config = parse(Path::new("mcp.json"), text).unwrap();
+        let config = parse(Path::new("config.json"), text).unwrap();
 
         assert!(
             matches!(&config.server("nixos").unwrap().transport, Transport::Stdio { command, .. } if command == "mcp-nixos")
@@ -331,7 +331,7 @@ mod tests {
     fn reads_a_file_that_holds_the_servers_alone() {
         let text = r#"{ "nixos": { "command": "mcp-nixos" } }"#;
 
-        let config = parse(Path::new("mcp.json"), text).unwrap();
+        let config = parse(Path::new("config.json"), text).unwrap();
 
         assert_eq!(config.servers.len(), 1);
     }
@@ -344,7 +344,7 @@ mod tests {
             }
         }"#;
 
-        let config = parse(Path::new("mcp.json"), text).unwrap();
+        let config = parse(Path::new("config.json"), text).unwrap();
 
         assert!(
             matches!(&config.server("nixos").unwrap().transport, Transport::Stdio { env, .. } if env.get("KEY").is_some_and(|value| value == "value"))
@@ -359,7 +359,7 @@ mod tests {
             }
         }"#;
 
-        let config = parse(Path::new("mcp.json"), text).unwrap();
+        let config = parse(Path::new("config.json"), text).unwrap();
         assert!(
             matches!(&config.server("gateway").unwrap().transport, Transport::Http { url, headers } if url == "https://localhost:39400/mcp" && headers.contains_key("Authorization"))
         );
@@ -373,22 +373,22 @@ mod tests {
             r#"{"server": {"type": "http", "url": "ftp://localhost"}}"#,
             r#"{"server": {"type": "http", "url": "http://"}}"#,
         ] {
-            assert!(parse(Path::new("mcp.json"), text).is_err());
+            assert!(parse(Path::new("config.json"), text).is_err());
         }
     }
 
     #[test]
     fn refuses_a_file_that_is_not_json() {
-        let err = parse(Path::new("mcp.json"), "not json").unwrap_err();
+        let err = parse(Path::new("config.json"), "not json").unwrap_err();
 
-        assert!(shape_error(err).contains("mcp.json"));
+        assert!(shape_error(err).contains("config.json"));
     }
 
     #[test]
     fn refuses_a_server_without_a_command() {
         let text = r#"{ "mcpServers": { "nixos": { "args": [] } } }"#;
 
-        let err = parse(Path::new("mcp.json"), text).unwrap_err();
+        let err = parse(Path::new("config.json"), text).unwrap_err();
 
         assert!(shape_error(err).contains("nixos"));
     }
@@ -396,7 +396,7 @@ mod tests {
     #[test]
     fn names_the_servers_it_has_when_one_is_missing() {
         let text = r#"{ "mcpServers": { "nixos": { "command": "mcp-nixos" } } }"#;
-        let config = parse(Path::new("mcp.json"), text).unwrap();
+        let config = parse(Path::new("config.json"), text).unwrap();
 
         let err = config.server("vulnx").unwrap_err();
 
