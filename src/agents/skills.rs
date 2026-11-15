@@ -39,14 +39,6 @@ pub fn load(config: Option<&str>, name: &str) -> Result<String, Box<dyn std::err
     };
     let skills_root = fs::canonicalize(skills_path)?;
     let skill_path = fs::canonicalize(skills_root.join(name).join("SKILL.md"))?;
-    if !skill_path.starts_with(&skills_root) {
-        return Err(io::Error::new(
-            io::ErrorKind::InvalidInput,
-            "skill file is outside the configured skills directory",
-        )
-        .into());
-    }
-
     let content = fs::read_to_string(skill_path)?;
     let instruction = instruction_content(&content);
     if instruction.trim().is_empty() {
