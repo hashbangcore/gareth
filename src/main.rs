@@ -23,7 +23,6 @@ async fn main() {
 async fn run() -> Result<(), Box<dyn std::error::Error>> {
     let stdin = util::get_stdin()?;
     let matches = core::Cli::command().get_matches();
-    core::check_commit_layout(&matches)?;
     let args = core::Cli::from_arg_matches(&matches)?;
 
     if args.trace && (args.command.is_some() || !args.prompt.is_empty()) {
@@ -51,9 +50,6 @@ async fn execute(
     stdin: String,
 ) -> Result<(), Box<dyn std::error::Error>> {
     match &args.command {
-        Some(core::Commands::Repo { command }) => {
-            agent::repo::dispatch(service, args, command).await?
-        }
         Some(core::Commands::Mcp {
             server,
             prompt,
