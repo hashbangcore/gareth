@@ -25,7 +25,13 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
     let matches = core::Cli::command().get_matches();
     let args = core::Cli::from_arg_matches(&matches)?;
 
-    if args.trace && (args.command.is_some() || !args.prompt.is_empty()) {
+    if args.trace
+        && (args.command.is_some()
+            || args.mcp.is_some()
+            || args.list
+            || args.tools
+            || !args.prompt.is_empty())
+    {
         let mut cmd = core::Cli::command();
         cmd.error(
             clap::error::ErrorKind::ArgumentConflict,
@@ -49,27 +55,19 @@ async fn execute(
     args: &core::Cli,
     stdin: String,
 ) -> Result<(), Box<dyn std::error::Error>> {
+    if args.mcp.is_some() || args.list || args.tools {
+        let options = agent::mcp::Options {
+            server: args.mcp.as_deref(),
+            prompt: &args.prompt,
+            config: args.config.as_deref(),
+            list: args.list,
+            tools: args.tools,
+        };
+        agent::mcp::dispatch(service, args, &options, stdin).await?;
+        return Ok(());
+    }
+
     match &args.command {
-        Some(core::Commands::Mcp {
-            server,
-            prompt,
-            config,
-            list,
-            tools,
-        }) => {
-            let options = agent::mcp::Options {
-                server: server.as_deref(),
-                prompt,
-                config: config.as_deref(),
-                list: *list,
-                tools: *tools,
-            };
-            agent::mcp::dispatch(service, args, &options, stdin).await?
-        }
-        Some(core::Commands::Prompt { input }) => {
-            let input_text = input.join(" ");
-            agent::pipeline::dispatch(service, args, &input_text, stdin).await?
-        }
         Some(core::Commands::Completion { shell }) => {
             if args.dump {
                 return Err("the completion command does not send anything to the model".into());

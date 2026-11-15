@@ -38,6 +38,8 @@ pub enum Transport {
 pub struct Config {
     /// The servers, by name.
     pub servers: BTreeMap<String, Server>,
+    /// The directory that contains named skill directories.
+    pub skills_path: Option<PathBuf>,
 }
 
 /// Why a configuration file could not be used.
@@ -172,6 +174,16 @@ fn parse(path: &Path, text: &str) -> Result<Config, ConfigError> {
             reason: source.to_string(),
         })?;
 
+    let skills_path = match value.get("skillsPath") {
+        Some(serde_json::Value::String(path)) => Some(PathBuf::from(path)),
+        Some(_) => {
+            return Err(ConfigError::Shape {
+                path: path.to_path_buf(),
+                reason: "`skillsPath` must be a string".to_string(),
+            });
+        }
+        None => None,
+    };
     let servers = value.get("mcpServers").unwrap_or(&value);
 
     let Some(map) = servers.as_object() else {
@@ -184,6 +196,9 @@ fn parse(path: &Path, text: &str) -> Result<Config, ConfigError> {
     let mut out = BTreeMap::new();
 
     for (name, raw) in map {
+        if name == "skillsPath" && value.get("mcpServers").is_none() {
+            continue;
+        }
         let raw: RawServer =
             serde_json::from_value(raw.clone()).map_err(|source| ConfigError::Shape {
                 path: path.to_path_buf(),
@@ -238,7 +253,10 @@ fn parse(path: &Path, text: &str) -> Result<Config, ConfigError> {
         out.insert(name.clone(), Server { transport });
     }
 
-    Ok(Config { servers: out })
+    Ok(Config {
+        servers: out,
+        skills_path,
+    })
 }
 
 #[cfg(test)]
@@ -267,6 +285,31 @@ mod tests {
         assert!(
             matches!(&config.server("vulnx").unwrap().transport, Transport::Stdio { args, .. } if args == &["mcp"])
         );
+    }
+
+    #[test]
+    fn reads_mcp_servers_and_skill_path_from_one_config() {
+        let text = r#"{
+            "mcpServers": {
+                "filesystem": { "command": "mcp-server-filesystem" }
+            },
+            "skillsPath": "/home/user/.agents/skills"
+        }"#;
+
+        let config = parse(Path::new("gareth.json"), text).unwrap();
+
+        assert_eq!(config.servers.len(), 1);
+        assert_eq!(
+            config.skills_path.as_deref(),
+            Some(Path::new("/home/user/.agents/skills"))
+        );
+    }
+
+    #[test]
+    fn rejects_a_non_string_skill_path() {
+        let error = parse(Path::new("gareth.json"), r#"{"skillsPath": []}"#).unwrap_err();
+
+        assert!(error.to_string().contains("`skillsPath` must be a string"));
     }
 
     #[test]

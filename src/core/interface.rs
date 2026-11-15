@@ -14,48 +14,41 @@ pub struct Cli {
     /// Prompt passed to the language model
     pub prompt: Vec<String>,
 
-    #[command(subcommand)]
-    pub command: Option<Commands>,
+    /// Name of the MCP server in the configuration
+    #[arg(long, value_name = "SERVER")]
+    pub mcp: Option<String>,
+
+    /// Path to the Gareth configuration file
+    #[arg(long, value_hint = clap::ValueHint::FilePath)]
+    pub config: Option<String>,
+
+    /// List the configured MCP servers
+    #[arg(long)]
+    pub list: bool,
+
+    /// List the tools of the selected MCP server
+    #[arg(long)]
+    pub tools: bool,
 
     /// Enable verbose output
-    #[arg(short, long, global = true)]
+    #[arg(short, long)]
     pub verbose: bool,
 
     /// Print the prompt that would be sent, without sending it
-    #[arg(long, global = true)]
+    #[arg(long)]
     pub dump: bool,
 
     /// Start a trace server to print raw LLM traffic
     #[arg(short = 't', long)]
     pub trace: bool,
+
+    #[command(subcommand)]
+    pub command: Option<Commands>,
 }
 
-/// The tasks the tool can run.
+/// The commands that do not process a prompt.
 #[derive(Subcommand, Debug)]
 pub enum Commands {
-    /// Work with the tools of an MCP server
-    Mcp {
-        /// Name of the server in the configuration
-        server: Option<String>,
-        /// Question for the model
-        prompt: Vec<String>,
-        /// Path to the MCP configuration file
-        #[arg(long, value_hint = clap::ValueHint::FilePath)]
-        config: Option<String>,
-        /// List the servers of the configuration
-        #[arg(long)]
-        list: bool,
-        /// List the tools of the server and stop
-        #[arg(long)]
-        tools: bool,
-    },
-
-    /// Process a single prompt
-    Prompt {
-        /// Prompt provided via the command line
-        input: Vec<String>,
-    },
-
     /// Generate shell completion
     Completion { shell: clap_complete::Shell },
 }
@@ -65,71 +58,75 @@ mod tests {
     use super::*;
     use clap::CommandFactory;
 
-    /// Parses the arguments and returns the server and the question.
-    fn mcp_options(args: &[&str]) -> (Option<String>, Vec<String>) {
-        let cli = Cli::try_parse_from(args).unwrap();
-        let Some(Commands::Mcp { server, prompt, .. }) = cli.command else {
-            panic!("expected an mcp command");
-        };
-        (server, prompt)
+    #[test]
+    fn reads_a_prompt_without_a_prompt_subcommand() {
+        let cli = Cli::try_parse_from(["gareth", "summarize", "this"]).unwrap();
+
+        assert_eq!(cli.prompt, ["summarize", "this"]);
+        assert!(cli.command.is_none());
     }
 
     #[test]
-    fn reads_the_server_and_the_question() {
-        let (server, prompt) =
-            mcp_options(&["gareth", "mcp", "nixos", "how", "to", "install", "neovim"]);
-        assert_eq!(server.as_deref(), Some("nixos"));
-        assert_eq!(prompt, vec!["how", "to", "install", "neovim"]);
+    fn reads_an_mcp_server_and_prompt_as_options_and_positionals() {
+        let cli =
+            Cli::try_parse_from(["gareth", "--mcp", "nixos", "how", "to", "install", "neovim"])
+                .unwrap();
+
+        assert_eq!(cli.mcp.as_deref(), Some("nixos"));
+        assert_eq!(cli.prompt, ["how", "to", "install", "neovim"]);
     }
 
     #[test]
-    fn reads_the_server_without_a_question() {
-        let (server, prompt) = mcp_options(&["gareth", "mcp", "nixos"]);
-        assert_eq!(server.as_deref(), Some("nixos"));
-        assert!(prompt.is_empty());
+    fn reads_mcp_flags_after_the_prompt() {
+        let cli = Cli::try_parse_from([
+            "gareth",
+            "actualiza",
+            "la",
+            "documentacion",
+            "--mcp",
+            "filesystem",
+        ])
+        .unwrap();
+
+        assert_eq!(cli.mcp.as_deref(), Some("filesystem"));
+        assert_eq!(cli.prompt, ["actualiza", "la", "documentacion"]);
     }
 
     #[test]
-    fn reads_the_flags_of_the_mcp_command() {
-        let cli = Cli::try_parse_from(["gareth", "mcp", "--list"]).unwrap();
-        let Some(Commands::Mcp {
-            list,
-            tools,
-            config,
-            ..
-        }) = cli.command
-        else {
-            panic!("expected an mcp command");
-        };
-        assert!(list);
-        assert!(!tools);
-        assert!(config.is_none());
+    fn reads_the_shared_config_path() {
+        let cli = Cli::try_parse_from(["gareth", "--config", "/tmp/gareth.json", "hello"]).unwrap();
+
+        assert_eq!(cli.config.as_deref(), Some("/tmp/gareth.json"));
     }
 
     #[test]
-    fn reads_the_config_path() {
-        let cli = Cli::try_parse_from(["gareth", "mcp", "--config", "/tmp/mcp.json"]).unwrap();
-        let Some(Commands::Mcp { config, .. }) = cli.command else {
-            panic!("expected an mcp command");
-        };
-        assert_eq!(config.as_deref(), Some("/tmp/mcp.json"));
+    fn reads_mcp_list_and_tools_flags() {
+        let cli = Cli::try_parse_from(["gareth", "--mcp", "nixos", "--tools"]).unwrap();
+
+        assert!(cli.tools);
+        assert!(!cli.list);
+
+        let cli = Cli::try_parse_from(["gareth", "--list"]).unwrap();
+        assert!(cli.list);
     }
 
     #[test]
-    fn reads_the_dump_flag_before_the_subcommand() {
-        let cli = Cli::try_parse_from(["gareth", "--dump", "mcp", "--list"]).unwrap();
+    fn reads_dump_with_the_prompt() {
+        let cli = Cli::try_parse_from(["gareth", "--dump", "hello"]).unwrap();
+
         assert!(cli.dump);
+        assert_eq!(cli.prompt, ["hello"]);
     }
 
     #[test]
-    fn reads_the_dump_flag_after_the_subcommand() {
-        let cli = Cli::try_parse_from(["gareth", "mcp", "--list", "--dump"]).unwrap();
-        assert!(cli.dump);
+    fn keeps_completion_as_a_subcommand() {
+        let cli = Cli::try_parse_from(["gareth", "completion", "bash"]).unwrap();
+
+        assert!(matches!(cli.command, Some(Commands::Completion { .. })));
     }
 
     #[test]
-    fn leaves_the_dump_flag_off_by_default() {
-        let cli = Cli::try_parse_from(["gareth", "mcp", "--list"]).unwrap();
-        assert!(!cli.dump);
+    fn builds_a_valid_command() {
+        Cli::command().debug_assert();
     }
 }
