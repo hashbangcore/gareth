@@ -20,6 +20,8 @@ pub struct Options<'a> {
     pub prompt: &'a [String],
     /// The path of the configuration file.
     pub config: Option<&'a str>,
+    /// Additional system instructions loaded from a skill.
+    pub system_instruction: Option<&'a str>,
     /// Whether to list the servers and stop.
     pub list: bool,
     /// Whether to list the tools of the server and stop.
@@ -77,6 +79,7 @@ pub async fn dispatch(
     let instructions = system_message(
         answer.instructions.as_deref().unwrap_or_default(),
         &answer.server_info.name,
+        options.system_instruction,
     );
     let mut tools: Vec<core::Tool> = offered.iter().map(to_tool).collect();
     let mut messages = vec![
@@ -306,7 +309,7 @@ fn question(prompt: &[String], stdin: &str) -> String {
 }
 
 /// Builds the instructions the model gets from the server.
-fn system_message(instructions: &str, server: &str) -> String {
+fn system_message(instructions: &str, server: &str, skill: Option<&str>) -> String {
     let mut text = format!(
         "You can call the tools of the {server} server to answer the question. \
          Use them when the question needs information you do not have, and answer \
@@ -317,6 +320,11 @@ fn system_message(instructions: &str, server: &str) -> String {
     if !instructions.is_empty() {
         text.push_str("\n\n");
         text.push_str(instructions);
+    }
+
+    if let Some(skill) = skill {
+        text.push_str("\n\n");
+        text.push_str(&crate::agents::skills::instruction_block(skill));
     }
 
     text.push_str(
@@ -429,15 +437,24 @@ mod tests {
 
     #[test]
     fn keeps_the_instructions_of_the_server() {
-        let text = system_message("use the tools", "nixos");
+        let text = system_message("use the tools", "nixos", None);
         assert!(text.contains("nixos server"));
         assert!(text.contains("use the tools"));
     }
 
     #[test]
     fn leaves_out_the_instructions_when_there_are_none() {
-        let text = system_message("   ", "nixos");
+        let text = system_message("   ", "nixos", None);
         assert!(text.contains("nixos server"));
         assert!(!text.contains("   \n\n"));
+    }
+
+    #[test]
+    fn adds_skill_content_as_a_system_instruction_block() {
+        let text = system_message("", "filesystem", Some("Follow the documentation style."));
+
+        assert!(text.contains(
+            ":: SYSTEM INSTRUCTION ::\nFollow the documentation style.\n:: END SYSTEM INSTRUCTION ::"
+        ));
     }
 }

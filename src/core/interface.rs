@@ -18,6 +18,10 @@ pub struct Cli {
     #[arg(long, value_name = "SERVER")]
     pub mcp: Option<String>,
 
+    /// Name of a skill to add as system instructions
+    #[arg(long, value_name = "SKILL")]
+    pub skill: Option<String>,
+
     /// Path to the Gareth configuration file
     #[arg(long, value_hint = clap::ValueHint::FilePath)]
     pub config: Option<String>,
@@ -97,6 +101,30 @@ mod tests {
         let cli = Cli::try_parse_from(["gareth", "--config", "/tmp/gareth.json", "hello"]).unwrap();
 
         assert_eq!(cli.config.as_deref(), Some("/tmp/gareth.json"));
+    }
+
+    #[test]
+    fn reads_a_skill_with_or_without_an_mcp_server() {
+        let cli = Cli::try_parse_from([
+            "gareth",
+            "--mcp",
+            "filesystem",
+            "--skill",
+            "documentation",
+            "update",
+            "the",
+            "docs",
+        ])
+        .unwrap();
+
+        assert_eq!(cli.skill.as_deref(), Some("documentation"));
+        assert_eq!(cli.mcp.as_deref(), Some("filesystem"));
+        assert_eq!(cli.prompt, ["update", "the", "docs"]);
+
+        let cli = Cli::try_parse_from(["gareth", "--skill", "documentation", "summarize"]).unwrap();
+
+        assert_eq!(cli.skill.as_deref(), Some("documentation"));
+        assert_eq!(cli.prompt, ["summarize"]);
     }
 
     #[test]

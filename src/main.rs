@@ -28,6 +28,7 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
     if args.trace
         && (args.command.is_some()
             || args.mcp.is_some()
+            || args.skill.is_some()
             || args.list
             || args.tools
             || !args.prompt.is_empty())
@@ -46,14 +47,20 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
     }
 
     let service = core::Service::new(args.verbose)?;
+    let system_instruction = args
+        .skill
+        .as_deref()
+        .map(|name| agent::skills::load(args.config.as_deref(), name))
+        .transpose()?;
 
-    execute(&service, &args, stdin).await
+    execute(&service, &args, stdin, system_instruction.as_deref()).await
 }
 
 async fn execute(
     service: &core::Service,
     args: &core::Cli,
     stdin: String,
+    system_instruction: Option<&str>,
 ) -> Result<(), Box<dyn std::error::Error>> {
     if args.mcp.is_some() || args.list || args.tools {
         let options = agent::mcp::Options {
@@ -62,6 +69,7 @@ async fn execute(
             config: args.config.as_deref(),
             list: args.list,
             tools: args.tools,
+            system_instruction,
         };
         agent::mcp::dispatch(service, args, &options, stdin).await?;
         return Ok(());
@@ -77,7 +85,8 @@ async fn execute(
         }
         None => {
             if let Some(prompt_text) = pipeline_request(&args.prompt, &stdin) {
-                agent::pipeline::dispatch(service, args, &prompt_text, stdin).await?;
+                agent::pipeline::dispatch(service, args, &prompt_text, stdin, system_instruction)
+                    .await?;
             } else {
                 core::Cli::command().print_help()?;
             }

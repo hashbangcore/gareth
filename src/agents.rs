@@ -3,3 +3,5 @@
 pub mod mcp;
 /// Sends a single prompt to the model.
 pub mod pipeline;
+/// Loads named system instructions from the configured skills directory.
+pub mod skills;

@@ -2,7 +2,7 @@
 
 pub mod access;
 mod client;
-mod config;
+pub(crate) mod config;
 mod protocol;
 
 pub use access::{Options, dispatch};
