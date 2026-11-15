@@ -13,12 +13,61 @@ use crate::agents::mcp::config::Config;
 /// Returns an error when the configuration or skill file cannot be read, the
 /// skill name is invalid, or the skill directory is not configured.
 pub fn load(config: Option<&str>, name: &str) -> Result<String, Box<dyn std::error::Error>> {
+    let skill_path = skill_file(config, name)?;
+    let content = fs::read_to_string(skill_path)?;
+    let instruction = instruction_content(&content);
+    if instruction.trim().is_empty() {
+        return Err(io::Error::new(io::ErrorKind::InvalidData, "skill file is empty").into());
+    }
+
+    Ok(instruction.trim().to_string())
+}
+
+/// Lists the names of skills available in the configured directory.
+pub fn list(config: Option<&str>) -> Result<(), Box<dyn std::error::Error>> {
+    let skills_root = skills_root(config)?;
+    let mut names = fs::read_dir(skills_root)?
+        .filter_map(Result::ok)
+        .filter(|entry| entry.path().is_dir() && entry.path().join("SKILL.md").is_file())
+        .filter_map(|entry| entry.file_name().into_string().ok())
+        .collect::<Vec<_>>();
+    names.sort();
+
+    if names.is_empty() {
+        println!("no skills configured");
+    } else {
+        for name in names {
+            println!("{name}");
+        }
+    }
+
+    Ok(())
+}
+
+/// Prints the YAML metadata block of a named skill.
+pub fn show_metadata(config: Option<&str>, name: &str) -> Result<(), Box<dyn std::error::Error>> {
+    let content = fs::read_to_string(skill_file(config, name)?)?;
+    let metadata = skill_metadata(&content).ok_or_else(|| {
+        io::Error::new(io::ErrorKind::InvalidData, "skill has no metadata header")
+    })?;
+
+    println!("---\n{metadata}\n---");
+    Ok(())
+}
+
+fn skill_file(config: Option<&str>, name: &str) -> Result<PathBuf, Box<dyn std::error::Error>> {
     let name_path = Path::new(name);
     let mut components = name_path.components();
     if !matches!(components.next(), Some(Component::Normal(_))) || components.next().is_some() {
         return Err(io::Error::new(io::ErrorKind::InvalidInput, "invalid skill name").into());
     }
 
+    Ok(fs::canonicalize(
+        skills_root(config)?.join(name).join("SKILL.md"),
+    )?)
+}
+
+fn skills_root(config: Option<&str>) -> Result<PathBuf, Box<dyn std::error::Error>> {
     let config_path = config
         .map(PathBuf::from)
         .unwrap_or_else(Config::default_path);
@@ -37,21 +86,20 @@ pub fn load(config: Option<&str>, name: &str) -> Result<String, Box<dyn std::err
             .unwrap_or_else(|| Path::new("."))
             .join(skills_path)
     };
-    let skills_root = fs::canonicalize(skills_path)?;
-    let skill_path = fs::canonicalize(skills_root.join(name).join("SKILL.md"))?;
-    let content = fs::read_to_string(skill_path)?;
-    let instruction = instruction_content(&content);
-    if instruction.trim().is_empty() {
-        return Err(io::Error::new(io::ErrorKind::InvalidData, "skill file is empty").into());
-    }
 
-    Ok(instruction.trim().to_string())
+    Ok(fs::canonicalize(skills_path)?)
+}
+
+fn skill_metadata(content: &str) -> Option<&str> {
+    let content = content.strip_prefix("---\n")?;
+    let end = content.find("\n---\n")?;
+    Some(&content[..end])
 }
 
 fn instruction_content(content: &str) -> &str {
-    let Some(content) = content.strip_prefix("---\n") else {
+    if !content.starts_with("---\n") {
         return content;
-    };
+    }
     let Some(end) = content.find("\n---\n") else {
         return content;
     };

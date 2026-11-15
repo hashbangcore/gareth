@@ -21,7 +21,6 @@ async fn main() {
 }
 
 async fn run() -> Result<(), Box<dyn std::error::Error>> {
-    let stdin = util::get_stdin()?;
     let matches = core::Cli::command().get_matches();
     let args = core::Cli::from_arg_matches(&matches)?;
 
@@ -29,8 +28,6 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
         && (args.command.is_some()
             || args.mcp.is_some()
             || args.skill.is_some()
-            || args.list
-            || args.tools
             || !args.prompt.is_empty())
     {
         let mut cmd = core::Cli::command();
@@ -45,6 +42,39 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
         core::trace::run_trace_server().await?;
         return Ok(());
     }
+
+    match &args.command {
+        Some(core::Commands::Completion { shell }) => {
+            let mut cmd = core::Cli::command();
+            generate(*shell, &mut cmd, "gareth", &mut std::io::stdout());
+            return Ok(());
+        }
+        Some(core::Commands::List { resource }) => {
+            match resource {
+                core::interface::ListResource::McpServers => {
+                    agent::mcp::list_servers(args.config.as_deref())?;
+                }
+                core::interface::ListResource::Skills => {
+                    agent::skills::list(args.config.as_deref())?;
+                }
+            }
+            return Ok(());
+        }
+        Some(core::Commands::Show { resource }) => {
+            match resource {
+                core::interface::ShowResource::Mcp { name } => {
+                    agent::mcp::show_tools(args.config.as_deref(), name).await?;
+                }
+                core::interface::ShowResource::Skill { name } => {
+                    agent::skills::show_metadata(args.config.as_deref(), name)?;
+                }
+            }
+            return Ok(());
+        }
+        None => {}
+    }
+
+    let stdin = util::get_stdin()?;
 
     let service = core::Service::new(args.verbose)?;
     let system_instruction = args
@@ -62,13 +92,11 @@ async fn execute(
     stdin: String,
     system_instruction: Option<&str>,
 ) -> Result<(), Box<dyn std::error::Error>> {
-    if args.mcp.is_some() || args.list || args.tools {
+    if args.mcp.is_some() {
         let options = agent::mcp::Options {
             server: args.mcp.as_deref(),
             prompt: &args.prompt,
             config: args.config.as_deref(),
-            list: args.list,
-            tools: args.tools,
             system_instruction,
         };
         agent::mcp::dispatch(service, args, &options, stdin).await?;
@@ -76,13 +104,9 @@ async fn execute(
     }
 
     match &args.command {
-        Some(core::Commands::Completion { shell }) => {
-            if args.dump {
-                return Err("the completion command does not send anything to the model".into());
-            }
-            let mut cmd = core::Cli::command();
-            generate(*shell, &mut cmd, "gareth", &mut std::io::stdout());
-        }
+        Some(core::Commands::Completion { .. })
+        | Some(core::Commands::List { .. })
+        | Some(core::Commands::Show { .. }) => unreachable!(),
         None => {
             if let Some(prompt_text) = pipeline_request(&args.prompt, &stdin) {
                 agent::pipeline::dispatch(service, args, &prompt_text, stdin, system_instruction)

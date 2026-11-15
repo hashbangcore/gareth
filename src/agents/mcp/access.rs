@@ -1,12 +1,12 @@
 //! Runs a question against the tools of an MCP server.
 
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 
 use crate::core;
 use crate::util::{terminal, text};
 
 use super::client::Client;
-use super::config::{Config, ConfigError, Transport};
+use super::config::{Config, ConfigError};
 use super::protocol::{Initialize, Tool};
 
 /// The number of times the model may call tools before gareth gives up.
@@ -22,10 +22,6 @@ pub struct Options<'a> {
     pub config: Option<&'a str>,
     /// Additional system instructions loaded from a skill.
     pub system_instruction: Option<&'a str>,
-    /// Whether to list the servers and stop.
-    pub list: bool,
-    /// Whether to list the tools of the server and stop.
-    pub tools: bool,
 }
 
 /// Asks the model a question and lets it use the tools of a server.
@@ -45,16 +41,7 @@ pub async fn dispatch(
         None => Config::default_path(),
     };
 
-    let config = match Config::read(&path) {
-        Ok(config) => config,
-        Err(ConfigError::NotFound { .. }) if options.list => Config::default(),
-        Err(err) => return Err(err.into()),
-    };
-
-    if options.list {
-        list_servers(&config, &path);
-        return Ok(());
-    }
+    let config = Config::read(&path)?;
 
     let Some(name) = options.server else {
         return Err("no server given, name one of the servers of the configuration".into());
@@ -65,11 +52,6 @@ pub async fn dispatch(
     let mut client = Client::start(server).await?;
     let answer = client.initialize().await?;
     let mut offered = client.list_tools().await?;
-
-    if options.tools {
-        print_tools(&offered, &answer);
-        return Ok(());
-    }
 
     let question = question(options.prompt, &stdin);
     if question.trim().is_empty() {
@@ -344,18 +326,43 @@ fn to_tool(tool: &Tool) -> core::Tool {
 }
 
 /// Prints the servers of the configuration.
-fn list_servers(config: &Config, path: &Path) {
+pub fn list_servers(config_path: Option<&str>) -> Result<(), Box<dyn std::error::Error>> {
+    let path = config_path
+        .map(PathBuf::from)
+        .unwrap_or_else(Config::default_path);
+    let config = match Config::read(&path) {
+        Ok(config) => config,
+        Err(ConfigError::NotFound { .. }) if config_path.is_none() => Config::default(),
+        Err(error) => return Err(error.into()),
+    };
+
     if config.servers.is_empty() {
-        println!("no servers in {}", path.display());
-        return;
+        println!("no MCP servers configured");
+        return Ok(());
     }
 
-    for (name, server) in &config.servers {
-        match &server.transport {
-            Transport::Stdio { command, .. } => println!("{name}: {command}"),
-            Transport::Http { url, .. } => println!("{name}: {url}"),
-        }
+    for name in config.servers.keys() {
+        println!("{name}");
     }
+
+    Ok(())
+}
+
+pub async fn show_tools(
+    config_path: Option<&str>,
+    name: &str,
+) -> Result<(), Box<dyn std::error::Error>> {
+    let path = config_path
+        .map(PathBuf::from)
+        .unwrap_or_else(Config::default_path);
+    let config = Config::read(&path)?;
+    let server = config.server(name)?;
+    let mut client = Client::start(server).await?;
+    let info = client.initialize().await?;
+    let tools = client.list_tools().await?;
+
+    print_tools(&tools, &info);
+    Ok(())
 }
 
 /// Prints the tools a server offers.

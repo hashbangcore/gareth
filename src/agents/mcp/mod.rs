@@ -5,4 +5,4 @@ mod client;
 pub(crate) mod config;
 mod protocol;
 
-pub use access::{Options, dispatch};
+pub use access::{Options, dispatch, list_servers, show_tools};

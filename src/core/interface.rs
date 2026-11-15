@@ -23,16 +23,8 @@ pub struct Cli {
     pub skill: Option<String>,
 
     /// Path to the Gareth configuration file
-    #[arg(long, value_hint = clap::ValueHint::FilePath)]
+    #[arg(long, global = true, value_hint = clap::ValueHint::FilePath)]
     pub config: Option<String>,
-
-    /// List the configured MCP servers
-    #[arg(long)]
-    pub list: bool,
-
-    /// List the tools of the selected MCP server
-    #[arg(long)]
-    pub tools: bool,
 
     /// Enable verbose output
     #[arg(short, long)]
@@ -55,6 +47,36 @@ pub struct Cli {
 pub enum Commands {
     /// Generate shell completion
     Completion { shell: clap_complete::Shell },
+    /// List configured resources
+    List {
+        #[command(subcommand)]
+        resource: ListResource,
+    },
+    /// Show details about a configured resource
+    Show {
+        #[command(subcommand)]
+        resource: ShowResource,
+    },
+}
+
+/// The resource collections that can be listed.
+#[derive(Subcommand, Debug)]
+#[command(rename_all = "kebab-case")]
+pub enum ListResource {
+    /// List configured MCP servers
+    McpServers,
+    /// List configured skills
+    Skills,
+}
+
+/// The configured resources that can be inspected.
+#[derive(Subcommand, Debug)]
+#[command(rename_all = "kebab-case")]
+pub enum ShowResource {
+    /// Show the tools exposed by an MCP server
+    Mcp { name: String },
+    /// Show a skill's metadata
+    Skill { name: String },
 }
 
 #[cfg(test)]
@@ -128,14 +150,38 @@ mod tests {
     }
 
     #[test]
-    fn reads_mcp_list_and_tools_flags() {
-        let cli = Cli::try_parse_from(["gareth", "--mcp", "nixos", "--tools"]).unwrap();
+    fn reads_list_and_show_commands() {
+        let cli = Cli::try_parse_from(["gareth", "list", "mcp-servers"]).unwrap();
+        assert!(matches!(
+            cli.command,
+            Some(Commands::List {
+                resource: ListResource::McpServers
+            })
+        ));
 
-        assert!(cli.tools);
-        assert!(!cli.list);
+        let cli = Cli::try_parse_from(["gareth", "show", "mcp", "filesystem"]).unwrap();
+        assert!(matches!(
+            cli.command,
+            Some(Commands::Show {
+                resource: ShowResource::Mcp { name }
+            }) if name == "filesystem"
+        ));
 
-        let cli = Cli::try_parse_from(["gareth", "--list"]).unwrap();
-        assert!(cli.list);
+        let cli = Cli::try_parse_from(["gareth", "list", "skills"]).unwrap();
+        assert!(matches!(
+            cli.command,
+            Some(Commands::List {
+                resource: ListResource::Skills
+            })
+        ));
+
+        let cli = Cli::try_parse_from(["gareth", "show", "skill", "write-tests"]).unwrap();
+        assert!(matches!(
+            cli.command,
+            Some(Commands::Show {
+                resource: ShowResource::Skill { name }
+            }) if name == "write-tests"
+        ));
     }
 
     #[test]
