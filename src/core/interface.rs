@@ -1,6 +1,7 @@
 //! The command line of the tool.
 
 use clap::{Parser, Subcommand};
+use clap_complete::engine::ArgValueCompleter;
 
 #[derive(Parser, Debug)]
 #[command(
@@ -15,11 +16,19 @@ pub struct Cli {
     pub prompt: Vec<String>,
 
     /// Name of the MCP server in the configuration
-    #[arg(long, value_name = "SERVER")]
+    #[arg(
+        long,
+        value_name = "SERVER",
+        add = ArgValueCompleter::new(crate::completion::mcp_candidates)
+    )]
     pub mcp: Option<String>,
 
     /// Name of a skill to add as system instructions
-    #[arg(long, value_name = "SKILL")]
+    #[arg(
+        long,
+        value_name = "SKILL",
+        add = ArgValueCompleter::new(crate::completion::skill_candidates)
+    )]
     pub skill: Option<String>,
 
     /// Path to the Gareth configuration file
@@ -74,9 +83,15 @@ pub enum ListResource {
 #[command(rename_all = "kebab-case")]
 pub enum ShowResource {
     /// Show the tools exposed by an MCP server
-    Mcp { name: String },
+    Mcp {
+        #[arg(add = ArgValueCompleter::new(crate::completion::mcp_candidates))]
+        name: Option<String>,
+    },
     /// Show a skill's metadata
-    Skill { name: String },
+    Skill {
+        #[arg(add = ArgValueCompleter::new(crate::completion::skill_candidates))]
+        name: Option<String>,
+    },
 }
 
 #[cfg(test)]
@@ -164,7 +179,7 @@ mod tests {
             cli.command,
             Some(Commands::Show {
                 resource: ShowResource::Mcp { name }
-            }) if name == "filesystem"
+            }) if name.as_deref() == Some("filesystem")
         ));
 
         let cli = Cli::try_parse_from(["gareth", "list", "skills"]).unwrap();
@@ -180,7 +195,7 @@ mod tests {
             cli.command,
             Some(Commands::Show {
                 resource: ShowResource::Skill { name }
-            }) if name == "write-tests"
+            }) if name.as_deref() == Some("write-tests")
         ));
     }
 

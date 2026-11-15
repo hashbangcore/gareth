@@ -25,13 +25,7 @@ pub fn load(config: Option<&str>, name: &str) -> Result<String, Box<dyn std::err
 
 /// Lists the names of skills available in the configured directory.
 pub fn list(config: Option<&str>) -> Result<(), Box<dyn std::error::Error>> {
-    let skills_root = skills_root(config)?;
-    let mut names = fs::read_dir(skills_root)?
-        .filter_map(Result::ok)
-        .filter(|entry| entry.path().is_dir() && entry.path().join("SKILL.md").is_file())
-        .filter_map(|entry| entry.file_name().into_string().ok())
-        .collect::<Vec<_>>();
-    names.sort();
+    let names = names(config)?;
 
     if names.is_empty() {
         println!("no skills configured");
@@ -42,6 +36,20 @@ pub fn list(config: Option<&str>) -> Result<(), Box<dyn std::error::Error>> {
     }
 
     Ok(())
+}
+
+/// Returns names of skill directories containing `SKILL.md`.
+pub fn names(config: Option<&str>) -> Result<Vec<String>, Box<dyn std::error::Error>> {
+    let skills_root = skills_root(config)?;
+    let entries = fs::read_dir(skills_root)?.collect::<Result<Vec<_>, _>>()?;
+    let mut names = entries
+        .into_iter()
+        .filter(|entry| entry.path().is_dir() && entry.path().join("SKILL.md").is_file())
+        .filter_map(|entry| entry.file_name().into_string().ok())
+        .collect::<Vec<_>>();
+    names.sort();
+
+    Ok(names)
 }
 
 /// Prints the YAML metadata block of a named skill.

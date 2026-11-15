@@ -4,13 +4,13 @@
 #![warn(missing_docs)]
 
 mod agents;
+mod completion;
 mod core;
 mod util;
 
 use agents as agent;
 use clap::CommandFactory;
 use clap::FromArgMatches;
-use clap_complete::generate;
 
 #[tokio::main]
 async fn main() {
@@ -21,6 +21,8 @@ async fn main() {
 }
 
 async fn run() -> Result<(), Box<dyn std::error::Error>> {
+    clap_complete::CompleteEnv::with_factory(core::Cli::command).complete();
+
     let matches = core::Cli::command().get_matches();
     let args = core::Cli::from_arg_matches(&matches)?;
 
@@ -45,8 +47,7 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
 
     match &args.command {
         Some(core::Commands::Completion { shell }) => {
-            let mut cmd = core::Cli::command();
-            generate(*shell, &mut cmd, "gareth", &mut std::io::stdout());
+            completion::print_script(*shell);
             return Ok(());
         }
         Some(core::Commands::List { resource }) => {
@@ -62,11 +63,17 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
         }
         Some(core::Commands::Show { resource }) => {
             match resource {
-                core::interface::ShowResource::Mcp { name } => {
+                core::interface::ShowResource::Mcp { name: Some(name) } => {
                     agent::mcp::show_tools(args.config.as_deref(), name).await?;
                 }
-                core::interface::ShowResource::Skill { name } => {
+                core::interface::ShowResource::Mcp { name: None } => {
+                    agent::mcp::list_servers(args.config.as_deref())?;
+                }
+                core::interface::ShowResource::Skill { name: Some(name) } => {
                     agent::skills::show_metadata(args.config.as_deref(), name)?;
+                }
+                core::interface::ShowResource::Skill { name: None } => {
+                    agent::skills::list(args.config.as_deref())?;
                 }
             }
             return Ok(());

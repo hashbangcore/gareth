@@ -327,6 +327,21 @@ fn to_tool(tool: &Tool) -> core::Tool {
 
 /// Prints the servers of the configuration.
 pub fn list_servers(config_path: Option<&str>) -> Result<(), Box<dyn std::error::Error>> {
+    let names = server_names(config_path)?;
+
+    if names.is_empty() {
+        println!("no MCP servers configured");
+    } else {
+        for name in names {
+            println!("{name}");
+        }
+    }
+
+    Ok(())
+}
+
+/// Returns configured MCP server names.
+pub fn server_names(config_path: Option<&str>) -> Result<Vec<String>, Box<dyn std::error::Error>> {
     let path = config_path
         .map(PathBuf::from)
         .unwrap_or_else(Config::default_path);
@@ -336,18 +351,10 @@ pub fn list_servers(config_path: Option<&str>) -> Result<(), Box<dyn std::error:
         Err(error) => return Err(error.into()),
     };
 
-    if config.servers.is_empty() {
-        println!("no MCP servers configured");
-        return Ok(());
-    }
-
-    for name in config.servers.keys() {
-        println!("{name}");
-    }
-
-    Ok(())
+    Ok(config.servers.keys().cloned().collect())
 }
 
+/// Prints the identity and tools of a configured MCP server.
 pub async fn show_tools(
     config_path: Option<&str>,
     name: &str,
