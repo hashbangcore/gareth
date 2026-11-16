@@ -5,7 +5,7 @@ use std::fmt;
 use std::fmt::Write as _;
 use std::time::Duration;
 
-use crate::core::config::Config;
+use crate::core::providers::{ProviderCatalog, ProviderSettings};
 use crate::core::trace::send_trace;
 
 use reqwest::Client;
@@ -325,16 +325,25 @@ impl Error for ServiceError {
 }
 
 impl Service {
-    /// Builds a service from the configuration in the environment.
+    /// Builds a service from the selected provider or legacy environment.
     ///
     /// # Errors
     ///
     /// Returns an error when the configuration is incomplete or when the HTTP
     /// client cannot be built.
-    pub fn new(verbose: bool) -> Result<Self, ServiceError> {
-        let config = Config::from_env()?;
+    pub fn new(
+        verbose: bool,
+        config_path: Option<&str>,
+        provider_name: Option<&str>,
+    ) -> Result<Self, ServiceError> {
+        let config: ProviderSettings = ProviderCatalog::read(config_path)
+            .and_then(|providers| providers.select(provider_name))
+            .map_err(|error| ServiceError::Config(error.to_string()))?;
 
         if verbose {
+            if let Some(name) = &config.name {
+                println!("provider: {name}");
+            }
             println!("model: {:#?}\nurl: {:#?}\n", config.model, config.endpoint);
         }
 
@@ -345,7 +354,7 @@ impl Service {
 
         Ok(Self {
             http,
-            apikey: config.apikey,
+            apikey: config.access,
             endpoint: chat_completions_endpoint(&config.endpoint)?,
             model: config.model,
         })

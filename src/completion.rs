@@ -12,6 +12,13 @@ pub fn skill_candidates(current: &OsStr) -> Vec<CompletionCandidate> {
     candidates(agents::skills::names(config_path().as_deref()), current)
 }
 
+pub fn provider_candidates(current: &OsStr) -> Vec<CompletionCandidate> {
+    let names = crate::core::ProviderCatalog::read(config_path().as_deref())
+        .map(|providers| providers.names())
+        .unwrap_or_default();
+    candidates(Ok(names), current)
+}
+
 pub fn candidates(
     names: Result<Vec<String>, Box<dyn std::error::Error>>,
     current: &OsStr,

@@ -179,31 +179,13 @@ impl ProviderCatalog {
 impl ProviderSettings {
     /// Loads the legacy environment-based provider settings.
     fn from_env() -> Result<Self, Box<dyn Error>> {
-        let endpoint = env::var("GARETH_URL")
-            .ok()
-            .filter(|value| !value.trim().is_empty());
-        let model = env::var("GARETH_MODEL")
-            .ok()
-            .filter(|value| !value.trim().is_empty());
-        let access = env::var("GARETH_API_KEY")
-            .ok()
-            .filter(|value| !value.trim().is_empty());
-        let missing = [
-            ("GARETH_URL", endpoint.is_none()),
-            ("GARETH_MODEL", model.is_none()),
-        ]
-        .into_iter()
-        .filter_map(|(name, missing)| missing.then_some(name))
-        .collect::<Vec<_>>();
-        if !missing.is_empty() {
-            return Err(invalid(format!("missing {}", missing.join(" and "))).into());
-        }
+        let config = crate::core::config::Config::from_env()?;
 
         Ok(Self {
             name: None,
-            endpoint: endpoint.unwrap_or_default().trim().to_string(),
-            model: model.unwrap_or_default().trim().to_string(),
-            access: access.map(|value| value.trim().to_string()),
+            endpoint: config.endpoint,
+            model: config.model,
+            access: config.apikey,
         })
     }
 }

@@ -31,6 +31,15 @@ pub struct Cli {
     )]
     pub skill: Option<String>,
 
+    /// Name of the configured model provider
+    #[arg(
+        long,
+        global = true,
+        value_name = "PROVIDER",
+        add = ArgValueCompleter::new(crate::completion::provider_candidates)
+    )]
+    pub provider: Option<String>,
+
     /// Path to the Gareth configuration file
     #[arg(long, global = true, value_hint = clap::ValueHint::FilePath)]
     pub config: Option<String>,
@@ -98,6 +107,7 @@ pub enum ShowResource {
     },
     /// Show a model provider's settings
     Provider {
+        #[arg(add = ArgValueCompleter::new(crate::completion::provider_candidates))]
         name: Option<String>,
         /// Include the provider access token
         #[arg(long)]

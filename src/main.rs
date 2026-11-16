@@ -102,7 +102,11 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
 
     let stdin = util::get_stdin()?;
 
-    let service = core::Service::new(args.verbose)?;
+    let service = core::Service::new(
+        args.verbose,
+        args.config.as_deref(),
+        args.provider.as_deref(),
+    )?;
     let system_instruction = args
         .skill
         .as_deref()
