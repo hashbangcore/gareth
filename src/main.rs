@@ -115,7 +115,17 @@ async fn execute(
         | Some(core::Commands::List { .. })
         | Some(core::Commands::Show { .. }) => unreachable!(),
         None => {
-            if let Some(prompt_text) = pipeline_request(&args.prompt, &stdin) {
+            let prompt_text = pipeline_request(&args.prompt, &stdin)
+                .or_else(|| system_instruction.map(|_| "Follow the system instructions.".into()))
+                .map(|prompt| {
+                    if prompt.trim().is_empty() && system_instruction.is_some() {
+                        "Follow the system instructions.".into()
+                    } else {
+                        prompt
+                    }
+                });
+
+            if let Some(prompt_text) = prompt_text {
                 agent::pipeline::dispatch(service, args, &prompt_text, stdin, system_instruction)
                     .await?;
             } else {

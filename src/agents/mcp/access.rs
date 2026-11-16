@@ -54,6 +54,11 @@ pub async fn dispatch(
     let mut offered = client.list_tools().await?;
 
     let question = question(options.prompt, &stdin);
+    let question = if question.trim().is_empty() && options.system_instruction.is_some() {
+        "Follow the system instructions and use the available tools as needed.".to_string()
+    } else {
+        question
+    };
     if question.trim().is_empty() {
         return Err("no question given".into());
     }
