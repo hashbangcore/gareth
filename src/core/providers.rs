@@ -1,0 +1,303 @@
+use std::collections::BTreeMap;
+use std::env;
+use std::error::Error;
+use std::fs;
+use std::io;
+use std::process::Command;
+
+use serde_json::Value;
+
+use crate::util::config;
+
+#[derive(Clone, Debug, Default)]
+struct ProviderFields {
+    access: Option<String>,
+    endpoint: Option<String>,
+    model: Option<String>,
+}
+
+/// A resolved provider connection.
+#[derive(Clone, Debug)]
+pub struct ProviderSettings {
+    /// The selected provider name, when it came from the configuration file.
+    pub name: Option<String>,
+    /// The OpenAI-compatible API base URL.
+    pub endpoint: String,
+    /// The model sent with completion requests.
+    pub model: String,
+    /// The bearer token, when the endpoint uses one.
+    pub access: Option<String>,
+}
+
+/// Named providers and their inherited global settings.
+#[derive(Clone, Debug, Default)]
+pub struct ProviderCatalog {
+    global: ProviderFields,
+    providers: BTreeMap<String, ProviderFields>,
+    configured: bool,
+}
+
+impl ProviderCatalog {
+    /// Reads provider definitions from the Gareth configuration file.
+    pub fn read(config_path: Option<&str>) -> Result<Self, Box<dyn Error>> {
+        let path = config::path(config_path);
+        let text = match fs::read_to_string(&path) {
+            Ok(text) => text,
+            Err(error) if error.kind() == io::ErrorKind::NotFound && config_path.is_none() => {
+                return Ok(Self::default());
+            }
+            Err(error) => return Err(error.into()),
+        };
+        let root: Value = serde_json::from_str(&text)?;
+        if !root.is_object() {
+            return Err(invalid("the configuration must be a JSON object").into());
+        }
+        let Some(section) = root.get("providers") else {
+            return Ok(Self::default());
+        };
+        let section = section
+            .as_object()
+            .ok_or_else(|| invalid("`providers` must be an object"))?;
+
+        let mut catalog = Self {
+            configured: true,
+            ..Self::default()
+        };
+        for (key, value) in section {
+            match key.as_str() {
+                "access" | "endpoint" | "model" => {
+                    let field = parse_field(key, value)?;
+                    match key.as_str() {
+                        "access" => catalog.global.access = field,
+                        "endpoint" => catalog.global.endpoint = field,
+                        "model" => catalog.global.model = field,
+                        _ => unreachable!(),
+                    }
+                }
+                "rol" | "role" => {}
+                name => {
+                    let fields = value
+                        .as_object()
+                        .ok_or_else(|| invalid(format!("provider `{name}` must be an object")))?;
+                    let mut provider = ProviderFields::default();
+                    for (field_name, field_value) in fields {
+                        match field_name.as_str() {
+                            "access" => provider.access = parse_field(field_name, field_value)?,
+                            "endpoint" => provider.endpoint = parse_field(field_name, field_value)?,
+                            "model" => provider.model = parse_field(field_name, field_value)?,
+                            "rol" | "role" => {}
+                            _ => {}
+                        }
+                    }
+                    catalog.providers.insert(name.to_string(), provider);
+                }
+            }
+        }
+
+        Ok(catalog)
+    }
+
+    /// Returns the configured provider names in sorted order.
+    pub fn names(&self) -> Vec<String> {
+        self.providers.keys().cloned().collect()
+    }
+
+    /// Resolves one named provider, inheriting any global fields.
+    pub fn resolve(&self, name: &str) -> Result<ProviderSettings, Box<dyn Error>> {
+        let provider = self.providers.get(name).ok_or_else(|| {
+            let names = self.names();
+            let available = if names.is_empty() {
+                String::new()
+            } else {
+                format!("; configured providers: {}", names.join(", "))
+            };
+            invalid(format!("no provider named `{name}`{available}"))
+        })?;
+
+        let access = resolve_required(
+            "access",
+            provider.access.as_ref().or(self.global.access.as_ref()),
+            name,
+        )?;
+        let endpoint = resolve_required(
+            "endpoint",
+            provider.endpoint.as_ref().or(self.global.endpoint.as_ref()),
+            name,
+        )?;
+        let model = resolve_required(
+            "model",
+            provider.model.as_ref().or(self.global.model.as_ref()),
+            name,
+        )?;
+
+        Ok(ProviderSettings {
+            name: Some(name.to_string()),
+            endpoint,
+            model,
+            access: Some(access),
+        })
+    }
+
+    /// Selects the configured provider or the legacy environment settings.
+    pub fn select(&self, name: Option<&str>) -> Result<ProviderSettings, Box<dyn Error>> {
+        if let Some(name) = name {
+            return self.resolve(name);
+        }
+
+        if !self.configured {
+            return ProviderSettings::from_env();
+        }
+
+        match self.providers.len() {
+            0 => Err(invalid("no named providers are configured").into()),
+            1 => self.resolve(self.providers.keys().next().expect("one provider")),
+            _ => Err(invalid(format!(
+                "multiple providers are configured; select one with `--provider`: {}",
+                self.providers
+                    .keys()
+                    .cloned()
+                    .collect::<Vec<_>>()
+                    .join(", ")
+            ))
+            .into()),
+        }
+    }
+
+    /// Reads and prints a named provider, omitting its access token by default.
+    pub fn show(&self, name: &str, include_access: bool) -> Result<(), Box<dyn Error>> {
+        let provider = self.resolve(name)?;
+        println!("provider: {name}");
+        println!("model: {}", provider.model);
+        println!("endpoint: {}", provider.endpoint);
+        if include_access {
+            println!("access: {}", provider.access.as_deref().unwrap_or_default());
+        }
+        Ok(())
+    }
+}
+
+impl ProviderSettings {
+    /// Loads the legacy environment-based provider settings.
+    fn from_env() -> Result<Self, Box<dyn Error>> {
+        let endpoint = env::var("GARETH_URL")
+            .ok()
+            .filter(|value| !value.trim().is_empty());
+        let model = env::var("GARETH_MODEL")
+            .ok()
+            .filter(|value| !value.trim().is_empty());
+        let access = env::var("GARETH_API_KEY")
+            .ok()
+            .filter(|value| !value.trim().is_empty());
+        let missing = [
+            ("GARETH_URL", endpoint.is_none()),
+            ("GARETH_MODEL", model.is_none()),
+        ]
+        .into_iter()
+        .filter_map(|(name, missing)| missing.then_some(name))
+        .collect::<Vec<_>>();
+        if !missing.is_empty() {
+            return Err(invalid(format!("missing {}", missing.join(" and "))).into());
+        }
+
+        Ok(Self {
+            name: None,
+            endpoint: endpoint.unwrap_or_default().trim().to_string(),
+            model: model.unwrap_or_default().trim().to_string(),
+            access: access.map(|value| value.trim().to_string()),
+        })
+    }
+}
+
+fn parse_field(name: &str, value: &Value) -> Result<Option<String>, io::Error> {
+    match value {
+        Value::String(value) => Ok(Some(value.clone())),
+        Value::Null => Ok(None),
+        _ => Err(invalid(format!("provider field `{name}` must be a string"))),
+    }
+}
+
+fn resolve_required(
+    field: &str,
+    value: Option<&String>,
+    provider: &str,
+) -> Result<String, io::Error> {
+    let Some(value) = value else {
+        return Err(invalid(format!(
+            "provider `{provider}` is missing required field `{field}`"
+        )));
+    };
+    let resolved = resolve_value(field, value, provider)?;
+    if resolved.trim().is_empty() {
+        return Err(invalid(format!(
+            "provider `{provider}` has an empty required field `{field}`"
+        )));
+    }
+    Ok(resolved)
+}
+
+fn resolve_value(field: &str, value: &str, provider: &str) -> Result<String, io::Error> {
+    let resolved = if let Some(variable) = value
+        .strip_prefix("env(")
+        .and_then(|value| value.strip_suffix(')'))
+    {
+        env::var(variable).map_err(|_| {
+            invalid(format!(
+                "provider `{provider}` field `{field}` references unset environment variable `{variable}`"
+            ))
+        })?
+    } else if let Some(command) = value
+        .strip_prefix("sh(")
+        .and_then(|value| value.strip_suffix(')'))
+    {
+        run_shell(command, field, provider)?
+    } else {
+        value.to_string()
+    };
+
+    let resolved = resolved.trim().to_string();
+    if value.starts_with("env(") || value.starts_with("sh(") {
+        let compact = resolved
+            .chars()
+            .filter(|ch| !matches!(ch, '\r' | '\n'))
+            .collect::<String>();
+        Ok(strip_outer_quotes(compact.trim()).to_string())
+    } else {
+        Ok(resolved)
+    }
+}
+
+fn run_shell(command: &str, field: &str, provider: &str) -> Result<String, io::Error> {
+    let output = match Command::new("dash").arg("-c").arg(command).output() {
+        Err(error) if error.kind() == io::ErrorKind::NotFound => {
+            Command::new("sh").arg("-c").arg(command).output()?
+        }
+        result => result?,
+    };
+    if !output.status.success() {
+        return Err(invalid(format!(
+            "shell command for provider `{provider}` field `{field}` failed with {}",
+            output.status
+        )));
+    }
+    String::from_utf8(output.stdout).map_err(|_| {
+        invalid(format!(
+            "shell output for `{provider}.{field}` is not UTF-8"
+        ))
+    })
+}
+
+fn strip_outer_quotes(value: &str) -> &str {
+    let bytes = value.as_bytes();
+    if bytes.len() >= 2
+        && ((bytes[0] == b'\'' && bytes[bytes.len() - 1] == b'\'')
+            || (bytes[0] == b'"' && bytes[bytes.len() - 1] == b'"'))
+    {
+        &value[1..value.len() - 1]
+    } else {
+        value
+    }
+}
+
+fn invalid(message: impl Into<String>) -> io::Error {
+    io::Error::new(io::ErrorKind::InvalidData, message.into())
+}

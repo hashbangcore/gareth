@@ -58,11 +58,19 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
                 core::interface::ListResource::Skills => {
                     agent::skills::list(args.config.as_deref())?;
                 }
+                core::interface::ListResource::Providers => {
+                    print_provider_names(
+                        &core::ProviderCatalog::read(args.config.as_deref())?.names(),
+                    );
+                }
             }
             return Ok(());
         }
         Some(core::Commands::Show { resource }) => {
             match resource {
+                core::interface::ShowResource::Config => {
+                    print!("{}", core::read_config_file(args.config.as_deref())?);
+                }
                 core::interface::ShowResource::Mcp { name: Some(name) } => {
                     agent::mcp::show_tools(args.config.as_deref(), name).await?;
                 }
@@ -74,6 +82,17 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
                 }
                 core::interface::ShowResource::Skill { name: None } => {
                     agent::skills::list(args.config.as_deref())?;
+                }
+                core::interface::ShowResource::Provider {
+                    name: Some(name),
+                    all,
+                } => {
+                    core::ProviderCatalog::read(args.config.as_deref())?.show(name, *all)?;
+                }
+                core::interface::ShowResource::Provider { name: None, .. } => {
+                    print_provider_names(
+                        &core::ProviderCatalog::read(args.config.as_deref())?.names(),
+                    );
                 }
             }
             return Ok(());
@@ -135,6 +154,16 @@ async fn execute(
     }
 
     Ok(())
+}
+
+fn print_provider_names(names: &[String]) {
+    if names.is_empty() {
+        println!("no providers configured");
+    } else {
+        for name in names {
+            println!("{name}");
+        }
+    }
 }
 
 fn pipeline_request(prompt: &[String], stdin: &str) -> Option<String> {

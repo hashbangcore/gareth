@@ -8,8 +8,6 @@ use std::path::{Path, PathBuf};
 
 use serde::Deserialize;
 
-use crate::util::env::env_var;
-
 /// A server that gareth can start, as it is written in the configuration.
 #[derive(Clone, Debug)]
 pub struct Server {
@@ -157,12 +155,7 @@ impl Config {
 
     /// Returns the path where the configuration lives by default.
     pub fn default_path() -> PathBuf {
-        let base = env_var("XDG_CONFIG_HOME")
-            .map(PathBuf::from)
-            .or_else(|| env_var("HOME").map(|home| PathBuf::from(home).join(".config")))
-            .unwrap_or_else(|| PathBuf::from(".config"));
-
-        base.join("gareth").join("config.json")
+        crate::util::config::default_path()
     }
 }
 

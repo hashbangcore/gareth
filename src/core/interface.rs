@@ -76,12 +76,16 @@ pub enum ListResource {
     McpServers,
     /// List configured skills
     Skills,
+    /// List configured model providers
+    Providers,
 }
 
 /// The configured resources that can be inspected.
 #[derive(Subcommand, Debug)]
 #[command(rename_all = "kebab-case")]
 pub enum ShowResource {
+    /// Print the active configuration file
+    Config,
     /// Show the tools exposed by an MCP server
     Mcp {
         #[arg(add = ArgValueCompleter::new(crate::completion::mcp_candidates))]
@@ -91,6 +95,13 @@ pub enum ShowResource {
     Skill {
         #[arg(add = ArgValueCompleter::new(crate::completion::skill_candidates))]
         name: Option<String>,
+    },
+    /// Show a model provider's settings
+    Provider {
+        name: Option<String>,
+        /// Include the provider access token
+        #[arg(long)]
+        all: bool,
     },
 }
 

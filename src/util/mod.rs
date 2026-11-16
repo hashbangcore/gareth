@@ -10,6 +10,7 @@
 //! - [`io`]: standard input.
 
 pub mod attach;
+pub mod config;
 pub mod env;
 pub mod files;
 pub mod io;
