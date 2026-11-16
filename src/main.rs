@@ -63,6 +63,21 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
                         &core::ProviderCatalog::read(args.config.as_deref())?.names(),
                     );
                 }
+                core::interface::ListResource::Models => {
+                    let service = core::Service::new(
+                        false,
+                        args.config.as_deref(),
+                        args.provider.as_deref(),
+                    )?;
+                    let models = service.list_models().await?;
+                    if models.is_empty() {
+                        println!("no models available");
+                    } else {
+                        for model in models {
+                            println!("{model}");
+                        }
+                    }
+                }
             }
             return Ok(());
         }

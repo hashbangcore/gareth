@@ -26,6 +26,7 @@ pub struct Service {
     http: Client,
     apikey: Option<String>,
     endpoint: String,
+    models_endpoint: String,
     model: String,
 }
 
@@ -183,6 +184,16 @@ struct ChatRequest<'a> {
     messages: &'a [Message],
     #[serde(skip_serializing_if = "Vec::is_empty")]
     tools: Vec<ToolRequest>,
+}
+
+#[derive(Deserialize)]
+struct ModelListResponse {
+    data: Vec<ModelInfo>,
+}
+
+#[derive(Deserialize)]
+struct ModelInfo {
+    id: String,
 }
 
 #[derive(Serialize)]
@@ -356,8 +367,47 @@ impl Service {
             http,
             apikey: config.access,
             endpoint: chat_completions_endpoint(&config.endpoint)?,
+            models_endpoint: models_endpoint(&config.endpoint)?,
             model: config.model,
         })
+    }
+
+    /// Lists the models exposed by the selected provider.
+    pub async fn list_models(&self) -> Result<Vec<String>, ServiceError> {
+        let mut request = self.http.get(&self.models_endpoint);
+        if let Some(key) = &self.apikey {
+            request = request.header("Authorization", format!("Bearer {key}"));
+        }
+        let response = request
+            .send()
+            .await
+            .map_err(|source| ServiceError::Transport {
+                endpoint: self.models_endpoint.clone(),
+                source,
+            })?;
+        let status = response.status();
+        let body = response
+            .text()
+            .await
+            .map_err(|source| ServiceError::Read { source })?;
+
+        if !status.is_success() {
+            return Err(parse_response(status, &body).unwrap_err());
+        }
+
+        let response: ModelListResponse =
+            serde_json::from_str(&body).map_err(|error| ServiceError::UnexpectedBody {
+                reason: error.to_string(),
+                snippet: snippet(&body, SNIPPET_LIMIT),
+            })?;
+        let mut models = response
+            .data
+            .into_iter()
+            .map(|model| model.id)
+            .collect::<Vec<_>>();
+        models.sort();
+        models.dedup();
+        Ok(models)
     }
 
     /// Builds the request that carries the given body.
@@ -463,13 +513,25 @@ impl Service {
 /// Appends the OpenAI-compatible chat completions route to an API base URL.
 fn chat_completions_endpoint(base_url: &str) -> Result<String, ServiceError> {
     let mut url = reqwest::Url::parse(base_url)
-        .map_err(|error| ServiceError::Config(format!("invalid GARETH_URL: {error}")))?;
+        .map_err(|error| ServiceError::Config(format!("invalid provider endpoint: {error}")))?;
 
     url.path_segments_mut()
-        .map_err(|_| ServiceError::Config("GARETH_URL cannot be a base URL".to_string()))?
+        .map_err(|_| ServiceError::Config("provider endpoint cannot be a base URL".to_string()))?
         .pop_if_empty()
         .push("chat")
         .push("completions");
+
+    Ok(url.to_string())
+}
+
+fn models_endpoint(base_url: &str) -> Result<String, ServiceError> {
+    let mut url = reqwest::Url::parse(base_url)
+        .map_err(|error| ServiceError::Config(format!("invalid provider endpoint: {error}")))?;
+
+    url.path_segments_mut()
+        .map_err(|_| ServiceError::Config("provider endpoint cannot be a base URL".to_string()))?
+        .pop_if_empty()
+        .push("models");
 
     Ok(url.to_string())
 }

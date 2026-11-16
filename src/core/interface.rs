@@ -85,6 +85,8 @@ pub enum ListResource {
     McpServers,
     /// List configured skills
     Skills,
+    /// List models available from the selected provider
+    Models,
     /// List configured model providers
     Providers,
 }

@@ -8,7 +8,7 @@ mod router;
 pub mod trace;
 
 pub use interface::{Cli, Commands};
-pub use providers::{ProviderCatalog, ProviderSettings};
+pub use providers::ProviderCatalog;
 pub use router::{Message, Service, Tool, ToolCall, Turn, describe};
 
 pub fn read_config_file(config_path: Option<&str>) -> Result<String, std::io::Error> {
