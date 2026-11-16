@@ -14,6 +14,7 @@ struct ProviderFields {
     access: Option<String>,
     endpoint: Option<String>,
     model: Option<String>,
+    role: Option<String>,
 }
 
 /// A resolved provider connection.
@@ -85,10 +86,15 @@ impl ProviderCatalog {
                             "access" => provider.access = parse_field(field_name, field_value)?,
                             "endpoint" => provider.endpoint = parse_field(field_name, field_value)?,
                             "model" => provider.model = parse_field(field_name, field_value)?,
-                            "rol" | "role" => {}
                             _ => {}
                         }
                     }
+                    provider.role = fields
+                        .get("role")
+                        .or_else(|| fields.get("rol"))
+                        .map(|value| parse_field("role", value))
+                        .transpose()?
+                        .flatten();
                     catalog.providers.insert(name.to_string(), provider);
                 }
             }
@@ -138,7 +144,7 @@ impl ProviderCatalog {
         })
     }
 
-    /// Selects the configured provider or the legacy environment settings.
+    /// Selects the requested provider, the general provider, or legacy settings.
     pub fn select(&self, name: Option<&str>) -> Result<ProviderSettings, Box<dyn Error>> {
         if let Some(name) = name {
             return self.resolve(name);
@@ -148,16 +154,32 @@ impl ProviderCatalog {
             return ProviderSettings::from_env();
         }
 
-        match self.providers.len() {
-            0 => Err(invalid("no named providers are configured").into()),
-            1 => self.resolve(self.providers.keys().next().expect("one provider")),
-            _ => Err(invalid(format!(
-                "multiple providers are configured; select one with `--provider`: {}",
+        let general = self
+            .providers
+            .iter()
+            .filter(|(_, provider)| {
+                provider
+                    .role
+                    .as_deref()
+                    .is_some_and(|role| role.trim().eq_ignore_ascii_case("general"))
+            })
+            .map(|(name, _)| name.as_str())
+            .collect::<Vec<_>>();
+
+        match general.as_slice() {
+            [name] => self.resolve(name),
+            [] => Err(invalid(format!(
+                "no provider has role `general`; select one with `--provider`: {}",
                 self.providers
                     .keys()
                     .cloned()
                     .collect::<Vec<_>>()
                     .join(", ")
+            ))
+            .into()),
+            names => Err(invalid(format!(
+                "multiple providers have role `general`; select one with `--provider`: {}",
+                names.join(", ")
             ))
             .into()),
         }
