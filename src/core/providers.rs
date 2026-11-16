@@ -120,7 +120,7 @@ impl ProviderCatalog {
             invalid(format!("no provider named `{name}`{available}"))
         })?;
 
-        let access = resolve_required(
+        let access = resolve_optional(
             "access",
             provider.access.as_ref().or(self.global.access.as_ref()),
             name,
@@ -140,7 +140,7 @@ impl ProviderCatalog {
             name: Some(name.to_string()),
             endpoint,
             model,
-            access: Some(access),
+            access,
         })
     }
 
@@ -237,6 +237,23 @@ fn resolve_required(
         )));
     }
     Ok(resolved)
+}
+
+fn resolve_optional(
+    field: &str,
+    value: Option<&String>,
+    provider: &str,
+) -> Result<Option<String>, io::Error> {
+    let Some(value) = value else {
+        return Ok(None);
+    };
+
+    let resolved = resolve_value(field, value, provider)?;
+    if resolved.trim().is_empty() || resolved.trim().eq_ignore_ascii_case("none") {
+        Ok(None)
+    } else {
+        Ok(Some(resolved))
+    }
 }
 
 fn resolve_value(field: &str, value: &str, provider: &str) -> Result<String, io::Error> {
