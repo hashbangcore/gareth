@@ -22,9 +22,16 @@ impl Config {
     /// # Errors
     ///
     /// Returns an error when the endpoint or the model are not set.
-    pub fn from_env() -> Result<Self, ServiceError> {
+    pub fn from_env(model_override: Option<&str>) -> Result<Self, ServiceError> {
         let endpoint = env_var("GARETH_URL");
-        let model = env_var("GARETH_MODEL");
+        if model_override.is_some_and(|model| model.trim().is_empty()) {
+            return Err(ServiceError::Config(
+                "`--model` must not be empty".to_string(),
+            ));
+        }
+        let model = model_override
+            .map(str::to_string)
+            .or_else(|| env_var("GARETH_MODEL"));
         let apikey = env_var("GARETH_API_KEY");
 
         let missing = missing_vars(endpoint.as_deref(), model.as_deref());

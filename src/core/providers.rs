@@ -110,6 +110,14 @@ impl ProviderCatalog {
 
     /// Resolves one named provider, inheriting any global fields.
     pub fn resolve(&self, name: &str) -> Result<ProviderSettings, Box<dyn Error>> {
+        self.resolve_with_model(name, None)
+    }
+
+    fn resolve_with_model(
+        &self,
+        name: &str,
+        model_override: Option<&str>,
+    ) -> Result<ProviderSettings, Box<dyn Error>> {
         let provider = self.providers.get(name).ok_or_else(|| {
             let names = self.names();
             let available = if names.is_empty() {
@@ -130,11 +138,17 @@ impl ProviderCatalog {
             provider.endpoint.as_ref().or(self.global.endpoint.as_ref()),
             name,
         )?;
-        let model = resolve_required(
-            "model",
-            provider.model.as_ref().or(self.global.model.as_ref()),
-            name,
-        )?;
+        let model = match model_override {
+            Some(model) if model.trim().is_empty() => {
+                return Err(invalid("`--model` must not be empty").into());
+            }
+            Some(model) => model.to_string(),
+            None => resolve_required(
+                "model",
+                provider.model.as_ref().or(self.global.model.as_ref()),
+                name,
+            )?,
+        };
 
         Ok(ProviderSettings {
             name: Some(name.to_string()),
@@ -144,14 +158,18 @@ impl ProviderCatalog {
         })
     }
 
-    /// Selects the requested provider, the general provider, or legacy settings.
-    pub fn select(&self, name: Option<&str>) -> Result<ProviderSettings, Box<dyn Error>> {
+    /// Selects a provider and applies an optional model override.
+    pub fn select_with_model(
+        &self,
+        name: Option<&str>,
+        model_override: Option<&str>,
+    ) -> Result<ProviderSettings, Box<dyn Error>> {
         if let Some(name) = name {
-            return self.resolve(name);
+            return self.resolve_with_model(name, model_override);
         }
 
         if !self.configured {
-            return ProviderSettings::from_env();
+            return ProviderSettings::from_env(model_override);
         }
 
         let general = self
@@ -167,7 +185,7 @@ impl ProviderCatalog {
             .collect::<Vec<_>>();
 
         match general.as_slice() {
-            [name] => self.resolve(name),
+            [name] => self.resolve_with_model(name, model_override),
             [] => Err(invalid(format!(
                 "no provider has role `general`; select one with `--provider`: {}",
                 self.providers
@@ -200,8 +218,8 @@ impl ProviderCatalog {
 
 impl ProviderSettings {
     /// Loads the legacy environment-based provider settings.
-    fn from_env() -> Result<Self, Box<dyn Error>> {
-        let config = crate::core::config::Config::from_env()?;
+    fn from_env(model_override: Option<&str>) -> Result<Self, Box<dyn Error>> {
+        let config = crate::core::config::Config::from_env(model_override)?;
 
         Ok(Self {
             name: None,

@@ -40,6 +40,10 @@ pub struct Cli {
     )]
     pub provider: Option<String>,
 
+    /// Override the configured model
+    #[arg(long, global = true, value_name = "MODEL")]
+    pub model: Option<String>,
+
     /// Path to the Gareth configuration file
     #[arg(long, global = true, value_hint = clap::ValueHint::FilePath)]
     pub config: Option<String>,

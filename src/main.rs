@@ -68,6 +68,7 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
                         false,
                         args.config.as_deref(),
                         args.provider.as_deref(),
+                        args.model.as_deref(),
                     )?;
                     let models = service.list_models().await?;
                     if models.is_empty() {
@@ -121,6 +122,7 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
         args.verbose,
         args.config.as_deref(),
         args.provider.as_deref(),
+        args.model.as_deref(),
     )?;
     let system_instruction = args
         .skill
