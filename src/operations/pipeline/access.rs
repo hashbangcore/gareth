@@ -5,7 +5,7 @@ use crate::util::{attach, terminal};
 
 pub async fn dispatch(
     service: &core::Service,
-    args: &core::Cli,
+    args: &crate::cli::Cli,
     request: &str,
     stdin: String,
     system_instruction: Option<&str>,
@@ -43,7 +43,7 @@ fn build_prompt(request: &str, stdin: &str, system_instruction: Option<&str>) ->
 
     let mut prompt = String::new();
     if let Some(instruction) = system_instruction {
-        prompt.push_str(&crate::agents::skills::instruction_block(instruction));
+        prompt.push_str(&crate::operations::skills::instruction_block(instruction));
         prompt.push_str("\n\n");
     }
     prompt.push_str(":: USER HINT ::\n");

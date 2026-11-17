@@ -19,7 +19,7 @@ pub struct Cli {
     #[arg(
         long,
         value_name = "SERVER",
-        add = ArgValueCompleter::new(crate::completion::mcp_candidates)
+        add = ArgValueCompleter::new(crate::cli::completion::mcp_candidates)
     )]
     pub mcp: Option<String>,
 
@@ -27,7 +27,7 @@ pub struct Cli {
     #[arg(
         long,
         value_name = "SKILL",
-        add = ArgValueCompleter::new(crate::completion::skill_candidates)
+        add = ArgValueCompleter::new(crate::cli::completion::skill_candidates)
     )]
     pub skill: Option<String>,
 
@@ -36,7 +36,7 @@ pub struct Cli {
         long,
         global = true,
         value_name = "PROVIDER",
-        add = ArgValueCompleter::new(crate::completion::provider_candidates)
+        add = ArgValueCompleter::new(crate::cli::completion::provider_candidates)
     )]
     pub provider: Option<String>,
 
@@ -45,7 +45,7 @@ pub struct Cli {
         long,
         global = true,
         value_name = "MODEL",
-        add = ArgValueCompleter::new(crate::completion::model_candidates)
+        add = ArgValueCompleter::new(crate::cli::completion::model_candidates)
     )]
     pub model: Option<String>,
 
@@ -87,14 +87,14 @@ pub enum Commands {
     /// Fetch and cache the raw /models response from a provider
     Inspect {
         /// Name of the configured model provider (required)
-        #[arg(long, value_name = "PROVIDER", add = ArgValueCompleter::new(crate::completion::provider_candidates))]
+        #[arg(long, value_name = "PROVIDER", add = ArgValueCompleter::new(crate::cli::completion::provider_candidates))]
         provider: String,
 
         /// Filter to show only the block for a specific model
         #[arg(
             long,
             value_name = "MODEL",
-            add = ArgValueCompleter::new(crate::completion::model_candidates)
+            add = ArgValueCompleter::new(crate::cli::completion::model_candidates)
         )]
         model: Option<String>,
     },
@@ -122,17 +122,17 @@ pub enum ShowResource {
     Config,
     /// Show the tools exposed by an MCP server
     Mcp {
-        #[arg(add = ArgValueCompleter::new(crate::completion::mcp_candidates))]
+        #[arg(add = ArgValueCompleter::new(crate::cli::completion::mcp_candidates))]
         name: Option<String>,
     },
     /// Show a skill's metadata
     Skill {
-        #[arg(add = ArgValueCompleter::new(crate::completion::skill_candidates))]
+        #[arg(add = ArgValueCompleter::new(crate::cli::completion::skill_candidates))]
         name: Option<String>,
     },
     /// Show a model provider's settings
     Provider {
-        #[arg(add = ArgValueCompleter::new(crate::completion::provider_candidates))]
+        #[arg(add = ArgValueCompleter::new(crate::cli::completion::provider_candidates))]
         name: Option<String>,
         /// Include the provider access token
         #[arg(long)]

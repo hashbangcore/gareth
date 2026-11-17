@@ -2,14 +2,12 @@ use std::ffi::OsStr;
 
 use clap_complete::engine::CompletionCandidate;
 
-use crate::agents;
-
 pub fn mcp_candidates(current: &OsStr) -> Vec<CompletionCandidate> {
-    candidates(agents::mcp::server_names(config_path().as_deref()), current)
+    candidates(crate::operations::mcp::server_names(config_path().as_deref()), current)
 }
 
 pub fn skill_candidates(current: &OsStr) -> Vec<CompletionCandidate> {
-    candidates(agents::skills::names(config_path().as_deref()), current)
+    candidates(crate::operations::skills::names(config_path().as_deref()), current)
 }
 
 pub fn provider_candidates(current: &OsStr) -> Vec<CompletionCandidate> {

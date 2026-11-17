@@ -5,7 +5,7 @@ use std::fs;
 use std::io;
 use std::path::{Component, Path, PathBuf};
 
-use crate::agents::mcp::config::Config;
+use crate::operations::mcp::config::Config;
 
 #[derive(Clone, Copy)]
 enum Scope {

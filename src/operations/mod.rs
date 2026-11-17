@@ -1,4 +1,5 @@
-//! The tasks the tool can run.
+//! Operations: MCP, pipeline, and skills.
+
 /// Works with the tools of an MCP server.
 pub mod mcp;
 /// Sends a single prompt to the model.

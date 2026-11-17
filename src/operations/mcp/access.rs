@@ -32,7 +32,7 @@ pub struct Options<'a> {
 /// cannot be started, when the question is missing or when the model fails.
 pub async fn dispatch(
     service: &core::Service,
-    args: &core::Cli,
+    args: &crate::cli::Cli,
     options: &Options<'_>,
     stdin: String,
 ) -> Result<(), Box<dyn std::error::Error>> {
@@ -311,7 +311,7 @@ fn system_message(instructions: &str, server: &str, skill: Option<&str>) -> Stri
 
     if let Some(skill) = skill {
         text.push_str("\n\n");
-        text.push_str(&crate::agents::skills::instruction_block(skill));
+        text.push_str(&crate::operations::skills::instruction_block(skill));
     }
 
     text.push_str(
@@ -399,7 +399,7 @@ fn print_tools(tools: &[Tool], server: &Initialize) {
 }
 
 /// Prints the answer of the model.
-fn print_answer(args: &core::Cli, text: &str) {
+fn print_answer(args: &crate::cli::Cli, text: &str) {
     let text = text::unescape_newlines(text);
     if args.verbose {
         terminal::print_labeled("LLM", text.trim());

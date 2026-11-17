@@ -3,12 +3,11 @@
 #![deny(clippy::correctness)]
 #![warn(missing_docs)]
 
-mod agents;
-mod completion;
+mod cli;
 mod core;
+mod operations;
 mod util;
 
-use agents as agent;
 use clap::CommandFactory;
 use clap::FromArgMatches;
 
@@ -21,10 +20,10 @@ async fn main() {
 }
 
 async fn run() -> Result<(), Box<dyn std::error::Error>> {
-    clap_complete::CompleteEnv::with_factory(core::Cli::command).complete();
+    clap_complete::CompleteEnv::with_factory(cli::Cli::command).complete();
 
-    let matches = core::Cli::command().get_matches();
-    let args = core::Cli::from_arg_matches(&matches)?;
+    let matches = cli::Cli::command().get_matches();
+    let args = cli::Cli::from_arg_matches(&matches)?;
 
     if args.trace
         && (args.command.is_some()
@@ -32,7 +31,7 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
             || args.skill.is_some()
             || !args.prompt.is_empty())
     {
-        let mut cmd = core::Cli::command();
+        let mut cmd = cli::Cli::command();
         cmd.error(
             clap::error::ErrorKind::ArgumentConflict,
             "--trace cannot be used with subcommands or prompt input",
@@ -46,11 +45,11 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
     }
 
     match &args.command {
-        Some(core::Commands::Completion { shell }) => {
-            completion::print_script(*shell);
+        Some(cli::Commands::Completion { shell }) => {
+            cli::completion::print_script(*shell);
             return Ok(());
         }
-        Some(core::Commands::Inspect { provider, model }) => {
+        Some(cli::Commands::Inspect { provider, model }) => {
             let service = core::Service::new(
                 args.verbose,
                 args.config.as_deref(),
@@ -89,20 +88,20 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
             print!("{body}");
             return Ok(());
         }
-        Some(core::Commands::List { resource }) => {
+        Some(cli::Commands::List { resource }) => {
             match resource {
-                core::interface::ListResource::McpServers => {
-                    agent::mcp::list_servers(args.config.as_deref())?;
+                cli::ListResource::McpServers => {
+                    operations::mcp::list_servers(args.config.as_deref())?;
                 }
-                core::interface::ListResource::Skills => {
-                    agent::skills::list(args.config.as_deref())?;
+                cli::ListResource::Skills => {
+                    operations::skills::list(args.config.as_deref())?;
                 }
-                core::interface::ListResource::Providers => {
+                cli::ListResource::Providers => {
                     print_provider_names(
                         &core::ProviderCatalog::read(args.config.as_deref())?.names(),
                     );
                 }
-                core::interface::ListResource::Models => {
+                cli::ListResource::Models => {
                     let service = core::Service::new(
                         false,
                         args.config.as_deref(),
@@ -132,30 +131,30 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
             }
             return Ok(());
         }
-        Some(core::Commands::Show { resource }) => {
+        Some(cli::Commands::Show { resource }) => {
             match resource {
-                core::interface::ShowResource::Config => {
+                cli::ShowResource::Config => {
                     print!("{}", core::read_config_file(args.config.as_deref())?);
                 }
-                core::interface::ShowResource::Mcp { name: Some(name) } => {
-                    agent::mcp::show_tools(args.config.as_deref(), name).await?;
+                cli::ShowResource::Mcp { name: Some(name) } => {
+                    operations::mcp::show_tools(args.config.as_deref(), name).await?;
                 }
-                core::interface::ShowResource::Mcp { name: None } => {
-                    agent::mcp::list_servers(args.config.as_deref())?;
+                cli::ShowResource::Mcp { name: None } => {
+                    operations::mcp::list_servers(args.config.as_deref())?;
                 }
-                core::interface::ShowResource::Skill { name: Some(name) } => {
-                    agent::skills::show_metadata(args.config.as_deref(), name)?;
+                cli::ShowResource::Skill { name: Some(name) } => {
+                    operations::skills::show_metadata(args.config.as_deref(), name)?;
                 }
-                core::interface::ShowResource::Skill { name: None } => {
-                    agent::skills::list(args.config.as_deref())?;
+                cli::ShowResource::Skill { name: None } => {
+                    operations::skills::list(args.config.as_deref())?;
                 }
-                core::interface::ShowResource::Provider {
+                cli::ShowResource::Provider {
                     name: Some(name),
                     all,
                 } => {
                     core::ProviderCatalog::read(args.config.as_deref())?.show(name, *all)?;
                 }
-                core::interface::ShowResource::Provider { name: None, .. } => {
+                cli::ShowResource::Provider { name: None, .. } => {
                     print_provider_names(
                         &core::ProviderCatalog::read(args.config.as_deref())?.names(),
                     );
@@ -177,7 +176,7 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
     let system_instruction = args
         .skill
         .as_deref()
-        .map(|name| agent::skills::load(args.config.as_deref(), name))
+        .map(|name| operations::skills::load(args.config.as_deref(), name))
         .transpose()?;
 
     execute(&service, &args, stdin, system_instruction.as_deref()).await
@@ -185,26 +184,26 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
 
 async fn execute(
     service: &core::Service,
-    args: &core::Cli,
+    args: &cli::Cli,
     stdin: String,
     system_instruction: Option<&str>,
 ) -> Result<(), Box<dyn std::error::Error>> {
     if args.mcp.is_some() {
-        let options = agent::mcp::Options {
+        let options = operations::mcp::Options {
             server: args.mcp.as_deref(),
             prompt: &args.prompt,
             config: args.config.as_deref(),
             system_instruction,
         };
-        agent::mcp::dispatch(service, args, &options, stdin).await?;
+        operations::mcp::dispatch(service, args, &options, stdin).await?;
         return Ok(());
     }
 
     match &args.command {
-        Some(core::Commands::Completion { .. })
-        | Some(core::Commands::Inspect { .. })
-        | Some(core::Commands::List { .. })
-        | Some(core::Commands::Show { .. }) => unreachable!(),
+        Some(cli::Commands::Completion { .. })
+        | Some(cli::Commands::Inspect { .. })
+        | Some(cli::Commands::List { .. })
+        | Some(cli::Commands::Show { .. }) => unreachable!(),
         None => {
             let prompt_text = pipeline_request(&args.prompt, &stdin)
                 .or_else(|| system_instruction.map(|_| "Follow the system instructions.".into()))
@@ -217,10 +216,10 @@ async fn execute(
                 });
 
             if let Some(prompt_text) = prompt_text {
-                agent::pipeline::dispatch(service, args, &prompt_text, stdin, system_instruction)
+                operations::pipeline::dispatch(service, args, &prompt_text, stdin, system_instruction)
                     .await?;
             } else {
-                core::Cli::command().print_help()?;
+                cli::Cli::command().print_help()?;
             }
         }
     }
