@@ -19,6 +19,35 @@ pub fn provider_candidates(current: &OsStr) -> Vec<CompletionCandidate> {
     candidates(Ok(names), current)
 }
 
+pub fn model_candidates(current: &OsStr) -> Vec<CompletionCandidate> {
+    // Try to extract the provider name from CLI args.
+    let provider = provider_from_args();
+    let names = provider
+        .and_then(|p| crate::core::cache::get_model_ids(&p).ok())
+        .flatten()
+        .unwrap_or_default();
+    candidates(Ok(names), current)
+}
+
+/// Extracts the provider name from CLI arguments.
+///
+/// Looks for `--provider <name>` or `--provider=<name>` in the args.
+fn provider_from_args() -> Option<String> {
+    let args = std::env::args_os().skip(1).collect::<Vec<_>>();
+    let mut index = 0;
+    while index < args.len() {
+        let arg = args[index].to_str()?;
+        if arg == "--provider" {
+            return args.get(index + 1)?.to_str().map(str::to_owned);
+        }
+        if let Some(value) = arg.strip_prefix("--provider=") {
+            return Some(value.to_owned());
+        }
+        index += 1;
+    }
+    None
+}
+
 pub fn candidates(
     names: Result<Vec<String>, Box<dyn std::error::Error>>,
     current: &OsStr,
