@@ -109,7 +109,18 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
                         args.provider.as_deref(),
                         args.model.as_deref(),
                     )?;
-                    let models = service.list_models().await?;
+                    let provider_name = service.provider_name().unwrap_or("default");
+
+                    // Try cache first.
+                    let models = if let Some(ids) = core::cache::get_model_ids(provider_name)? {
+                        ids
+                    } else {
+                        // Cache miss or expired: fetch fresh raw response.
+                        let body = service.fetch_models_raw().await?;
+                        core::cache::put(provider_name, &body)?;
+                        core::cache::get_model_ids(provider_name)?.unwrap_or_default()
+                    };
+
                     if models.is_empty() {
                         println!("no models available");
                     } else {
