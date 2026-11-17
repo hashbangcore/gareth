@@ -74,6 +74,37 @@ pub fn get(name: &str) -> Result<Option<String>, io::Error> {
     fs::read_to_string(&data_path).map(Some)
 }
 
+/// Extracts the model IDs from the cached JSON response.
+///
+/// The /models endpoint typically returns `{"data": [...]}` where each item
+/// has an `"id"` field. This function returns all IDs found.
+/// If no cache is available, returns `Ok(None)`.
+pub fn get_model_ids(name: &str) -> Result<Option<Vec<String>>, io::Error> {
+    let body = match get(name)? {
+        Some(b) => b,
+        None => return Ok(None),
+    };
+
+    let value: serde_json::Value =
+        serde_json::from_str(&body).map_err(|e| io::Error::new(io::ErrorKind::InvalidData, e))?;
+
+    // Look for the "data" array in the response.
+    let models_array = value
+        .get("data")
+        .and_then(|v| v.as_array())
+        .or_else(|| value.as_array());
+
+    let ids = models_array
+        .map(|arr| {
+            arr.iter()
+                .filter_map(|item| item.get("id").and_then(|v| v.as_str()).map(str::to_owned))
+                .collect()
+        })
+        .unwrap_or_default();
+
+    Ok(Some(ids))
+}
+
 /// Extracts a single model object from the cached JSON by model name/id.
 ///
 /// The /models endpoint typically returns `{"data": [...]}` where each item
@@ -195,6 +226,81 @@ mod tests {
 
             let body = get(name).unwrap();
             assert!(body.is_none());
+        });
+    }
+
+    #[test]
+    fn get_model_ids_returns_none_for_missing_entry() {
+        with_isolated_cache(|| {
+            let result = get_model_ids("nonexistent").unwrap();
+            assert!(result.is_none());
+        });
+    }
+
+    #[test]
+    fn get_model_ids_extracts_ids_from_data_array() {
+        with_isolated_cache(|| {
+            let name = "test-provider-ids";
+            let body = r#"{
+                "data": [
+                    {"id": "openai/gpt-4", "object": "model"},
+                    {"id": "openai/gpt-3.5-turbo", "object": "model"}
+                ]
+            }"#;
+            put(name, body).unwrap();
+
+            let ids = get_model_ids(name).unwrap();
+            assert_eq!(
+                ids,
+                Some(vec!["openai/gpt-4".into(), "openai/gpt-3.5-turbo".into()])
+            );
+        });
+    }
+
+    #[test]
+    fn get_model_ids_returns_empty_for_empty_data() {
+        with_isolated_cache(|| {
+            let name = "empty-provider";
+            put(name, r#"{"data":[]}"#).unwrap();
+
+            let ids = get_model_ids(name).unwrap();
+            assert_eq!(ids, Some(vec![]));
+        });
+    }
+
+    #[test]
+    fn get_model_extracts_matching_model_block() {
+        with_isolated_cache(|| {
+            let name = "test-provider-model";
+            let body = r#"{
+                "data": [
+                    {"id": "openai/gpt-4", "object": "model", "owned_by": "OpenAI"},
+                    {"id": "openai/gpt-3.5-turbo", "object": "model", "owned_by": "OpenAI"}
+                ]
+            }"#;
+            put(name, body).unwrap();
+
+            let block = get_model(name, "gpt-4").unwrap();
+            assert!(block.is_some());
+            let json = block.unwrap();
+            assert!(json.contains("gpt-4"));
+            assert!(json.contains("OpenAI"));
+        });
+    }
+
+    #[test]
+    fn get_model_returns_none_for_no_match() {
+        with_isolated_cache(|| {
+            let name = "test-provider-no-match";
+            let body = r#"{
+                "data": [
+                    {"id": "openai/gpt-4", "object": "model"}
+                ]
+            }"#;
+            put(name, body).unwrap();
+
+            let block = get_model(name, "nonexistent").unwrap();
+            assert!(block.is_none());
         });
     }
 }
