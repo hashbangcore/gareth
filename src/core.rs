@@ -1,4 +1,5 @@
 //! Core types and services used by the CLI.
+pub mod cache;
 mod config;
 /// CLI argument definitions.
 pub mod interface;
