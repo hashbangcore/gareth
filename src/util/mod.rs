@@ -18,4 +18,3 @@ pub mod terminal;
 pub mod text;
 
 pub use io::get_stdin;
-pub use text::section;

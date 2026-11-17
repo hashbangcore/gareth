@@ -187,16 +187,6 @@ struct ChatRequest<'a> {
     tools: Vec<ToolRequest>,
 }
 
-#[derive(Deserialize)]
-struct ModelListResponse {
-    data: Vec<ModelInfo>,
-}
-
-#[derive(Deserialize)]
-struct ModelInfo {
-    id: String,
-}
-
 #[derive(Serialize)]
 struct ToolRequest {
     #[serde(rename = "type")]
@@ -378,44 +368,6 @@ impl Service {
     /// Returns the provider name, if it was resolved from a named configuration.
     pub fn provider_name(&self) -> Option<&str> {
         self.provider_name.as_deref()
-    }
-
-    /// Lists the models exposed by the selected provider.
-    pub async fn list_models(&self) -> Result<Vec<String>, ServiceError> {
-        let mut request = self.http.get(&self.models_endpoint);
-        if let Some(key) = &self.apikey {
-            request = request.header("Authorization", format!("Bearer {key}"));
-        }
-        let response = request
-            .send()
-            .await
-            .map_err(|source| ServiceError::Transport {
-                endpoint: self.models_endpoint.clone(),
-                source,
-            })?;
-        let status = response.status();
-        let body = response
-            .text()
-            .await
-            .map_err(|source| ServiceError::Read { source })?;
-
-        if !status.is_success() {
-            return Err(parse_response(status, &body).unwrap_err());
-        }
-
-        let response: ModelListResponse =
-            serde_json::from_str(&body).map_err(|error| ServiceError::UnexpectedBody {
-                reason: error.to_string(),
-                snippet: snippet(&body, SNIPPET_LIMIT),
-            })?;
-        let mut models = response
-            .data
-            .into_iter()
-            .map(|model| model.id)
-            .collect::<Vec<_>>();
-        models.sort();
-        models.dedup();
-        Ok(models)
     }
 
     /// Fetches the raw /models response from the provider.
