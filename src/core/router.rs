@@ -28,6 +28,7 @@ pub struct Service {
     endpoint: String,
     models_endpoint: String,
     model: String,
+    provider_name: Option<String>,
 }
 
 /// The role of a message in the conversation.
@@ -370,7 +371,13 @@ impl Service {
             endpoint: chat_completions_endpoint(&config.endpoint)?,
             models_endpoint: models_endpoint(&config.endpoint)?,
             model: config.model,
+            provider_name: config.name,
         })
+    }
+
+    /// Returns the provider name, if it was resolved from a named configuration.
+    pub fn provider_name(&self) -> Option<&str> {
+        self.provider_name.as_deref()
     }
 
     /// Lists the models exposed by the selected provider.
@@ -409,6 +416,34 @@ impl Service {
         models.sort();
         models.dedup();
         Ok(models)
+    }
+
+    /// Fetches the raw /models response from the provider.
+    ///
+    /// Returns the raw JSON body without parsing it.
+    pub async fn fetch_models_raw(&self) -> Result<String, ServiceError> {
+        let mut request = self.http.get(&self.models_endpoint);
+        if let Some(key) = &self.apikey {
+            request = request.header("Authorization", format!("Bearer {key}"));
+        }
+        let response = request
+            .send()
+            .await
+            .map_err(|source| ServiceError::Transport {
+                endpoint: self.models_endpoint.clone(),
+                source,
+            })?;
+        let status = response.status();
+        let body = response
+            .text()
+            .await
+            .map_err(|source| ServiceError::Read { source })?;
+
+        if !status.is_success() {
+            return Err(parse_response(status, &body).unwrap_err());
+        }
+
+        Ok(body)
     }
 
     /// Builds the request that carries the given body.
