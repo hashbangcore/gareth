@@ -50,6 +50,45 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
             completion::print_script(*shell);
             return Ok(());
         }
+        Some(core::Commands::Inspect { provider, model }) => {
+            let service = core::Service::new(
+                args.verbose,
+                args.config.as_deref(),
+                Some(provider.as_str()),
+                None,
+            )?;
+            let provider_name = provider.as_str();
+
+            // If --model is specified, extract from cache.
+            if let Some(model_name) = model {
+                if let Some(block) = core::cache::get_model(provider_name, model_name)? {
+                    print!("{block}");
+                } else {
+                    // Cache miss or expired: fetch fresh first.
+                    let body = service.fetch_models_raw().await?;
+                    core::cache::put(provider_name, &body)?;
+                    if let Some(block) = core::cache::get_model(provider_name, model_name)? {
+                        print!("{block}");
+                    } else {
+                        eprintln!("Model '{model_name}' not found in provider '{provider_name}'");
+                        std::process::exit(1);
+                    }
+                }
+                return Ok(());
+            }
+
+            // Check cache first.
+            if let Some(cached) = core::cache::get(provider_name)? {
+                print!("{cached}");
+                return Ok(());
+            }
+
+            // Fetch from the provider.
+            let body = service.fetch_models_raw().await?;
+            core::cache::put(provider_name, &body)?;
+            print!("{body}");
+            return Ok(());
+        }
         Some(core::Commands::List { resource }) => {
             match resource {
                 core::interface::ListResource::McpServers => {
@@ -152,6 +191,7 @@ async fn execute(
 
     match &args.command {
         Some(core::Commands::Completion { .. })
+        | Some(core::Commands::Inspect { .. })
         | Some(core::Commands::List { .. })
         | Some(core::Commands::Show { .. }) => unreachable!(),
         None => {

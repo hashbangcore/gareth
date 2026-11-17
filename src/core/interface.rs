@@ -79,6 +79,16 @@ pub enum Commands {
         #[command(subcommand)]
         resource: ShowResource,
     },
+    /// Fetch and cache the raw /models response from a provider
+    Inspect {
+        /// Name of the configured model provider (required)
+        #[arg(long, value_name = "PROVIDER", add = ArgValueCompleter::new(crate::completion::provider_candidates))]
+        provider: String,
+
+        /// Filter to show only the block for a specific model
+        #[arg(long, value_name = "MODEL")]
+        model: Option<String>,
+    },
 }
 
 /// The resource collections that can be listed.
