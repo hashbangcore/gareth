@@ -41,7 +41,12 @@ pub struct Cli {
     pub provider: Option<String>,
 
     /// Override the configured model
-    #[arg(long, global = true, value_name = "MODEL")]
+    #[arg(
+        long,
+        global = true,
+        value_name = "MODEL",
+        add = ArgValueCompleter::new(crate::completion::model_candidates)
+    )]
     pub model: Option<String>,
 
     /// Path to the Gareth configuration file
@@ -86,7 +91,11 @@ pub enum Commands {
         provider: String,
 
         /// Filter to show only the block for a specific model
-        #[arg(long, value_name = "MODEL")]
+        #[arg(
+            long,
+            value_name = "MODEL",
+            add = ArgValueCompleter::new(crate::completion::model_candidates)
+        )]
         model: Option<String>,
     },
 }
