@@ -3,7 +3,7 @@
 use std::env;
 use std::fs;
 use std::io;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use serde::{Deserialize, Serialize};
@@ -36,12 +36,12 @@ fn cache_dir() -> Result<PathBuf, io::Error> {
 }
 
 /// Returns the file path for a provider's cached JSON body.
-fn data_path(cache: &PathBuf, name: &str) -> PathBuf {
+fn data_path(cache: &Path, name: &str) -> PathBuf {
     cache.join(format!("{name}.json"))
 }
 
 /// Returns the file path for a provider's cache metadata.
-fn meta_path(cache: &PathBuf, name: &str) -> PathBuf {
+fn meta_path(cache: &Path, name: &str) -> PathBuf {
     cache.join(format!("{name}.meta.json"))
 }
 
@@ -64,7 +64,7 @@ pub fn get(name: &str) -> Result<Option<String>, io::Error> {
 
     let now = SystemTime::now()
         .duration_since(UNIX_EPOCH)
-        .map_err(|e| io::Error::new(io::ErrorKind::Other, e))?
+        .map_err(io::Error::other)?
         .as_secs();
 
     if now.saturating_sub(meta.fetched_at) >= meta.ttl {

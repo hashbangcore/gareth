@@ -127,14 +127,14 @@ fn read_entries(root: &Path, scope: Scope) -> Result<Vec<SkillEntry>, Box<dyn st
         let entry = entry?;
         let path = entry.path();
         let skill_file = path.join("SKILL.md");
-        if path.is_dir() && skill_file.is_file() {
-            if let Some(name) = entry.file_name().to_str() {
-                skills.push(SkillEntry {
-                    name: name.to_string(),
-                    path: fs::canonicalize(skill_file)?,
-                    scope,
-                });
-            }
+        if path.is_dir() && skill_file.is_file()
+            && let Some(name) = entry.file_name().to_str()
+        {
+            skills.push(SkillEntry {
+                name: name.to_string(),
+                path: fs::canonicalize(skill_file)?,
+                scope,
+            });
         }
     }
 
@@ -166,14 +166,14 @@ fn global_skills_root(config: Option<&str>) -> Result<Option<PathBuf>, Box<dyn s
 }
 
 fn skill_metadata(content: &str) -> Option<&str> {
-    let content = content.trim_start_matches(|character| matches!(character, '\n' | '\r'));
+    let content = content.trim_start_matches(['\n', '\r']);
     let content = content.strip_prefix("---\n")?;
     let end = content.find("\n---\n")?;
     Some(&content[..end])
 }
 
 fn instruction_content(content: &str) -> &str {
-    let content = content.trim_start_matches(|character| matches!(character, '\n' | '\r'));
+    let content = content.trim_start_matches(['\n', '\r']);
     if !content.starts_with("---\n") {
         return content;
     }
