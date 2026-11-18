@@ -216,8 +216,14 @@ async fn execute(
                 });
 
             if let Some(prompt_text) = prompt_text {
-                operations::pipeline::dispatch(service, args, &prompt_text, stdin, system_instruction)
-                    .await?;
+                operations::pipeline::dispatch(
+                    service,
+                    args,
+                    &prompt_text,
+                    stdin,
+                    system_instruction,
+                )
+                .await?;
             } else {
                 cli::Cli::command().print_help()?;
             }
@@ -243,28 +249,5 @@ fn pipeline_request(prompt: &[String], stdin: &str) -> Option<String> {
         None
     } else {
         Some(request)
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::pipeline_request;
-
-    #[test]
-    fn uses_piped_input_when_no_prompt_argument_is_given() {
-        assert_eq!(pipeline_request(&[], "hello\n"), Some(String::new()));
-    }
-
-    #[test]
-    fn shows_help_when_prompt_and_stdin_are_empty() {
-        assert_eq!(pipeline_request(&[], " \n\t"), None);
-    }
-
-    #[test]
-    fn joins_prompt_arguments_and_preserves_piped_context() {
-        assert_eq!(
-            pipeline_request(&["summarize".into(), "this".into()], "context"),
-            Some("summarize this".into())
-        );
     }
 }

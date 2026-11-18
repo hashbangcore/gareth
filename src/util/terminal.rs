@@ -36,12 +36,5 @@ pub fn print_labeled(label: &str, text: &str) {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn piped_output_is_not_rendered() {
-        assert_eq!(render_markdown_auto("**crudo**", false), "**crudo**");
-        assert!(!render_markdown_auto("**crudo**", true).contains("**"));
-    }
-}
+#[path = "./testing/terminal/mod.rs"]
+mod tests;

@@ -1,0 +1,79 @@
+use super::*;
+
+/// Builds a fake reader that serves the given path/content pairs.
+fn reader_for(files: &[(&str, &str)]) -> impl Fn(&str) -> Option<String> {
+    let files = files.to_vec();
+    move |path| {
+        files
+            .iter()
+            .find(|(candidate, _)| *candidate == path)
+            .map(|(_, content)| content.to_string())
+    }
+}
+
+#[test]
+fn extracts_only_readable_paths_and_keeps_the_original_token() {
+    let read = reader_for(&[("/etc/hosts", "127.0.0.1"), ("./notes.txt", "first note")]);
+    let tokens = split_args("read /etc/hosts and ./notes.txt and nothing");
+    let (remaining, attachments) = extract_attachments_from_tokens(&tokens, read, None);
+
+    assert_eq!(remaining, vec!["read", "and", "and", "nothing"]);
+    assert_eq!(attachments.len(), 2);
+    assert_eq!(attachments[0].path, "/etc/hosts");
+    assert_eq!(attachments[0].content, "127.0.0.1");
+    assert_eq!(attachments[1].path, "./notes.txt");
+    assert_eq!(attachments[1].content, "first note");
+}
+
+#[test]
+fn unreadable_paths_stay_in_the_input() {
+    let read = reader_for(&[]);
+    let tokens = split_args("read /does/not/exist.txt");
+    let (remaining, attachments) = extract_attachments_from_tokens(&tokens, read, None);
+
+    assert_eq!(remaining, vec!["read", "/does/not/exist.txt"]);
+    assert!(attachments.is_empty());
+}
+
+#[test]
+fn reads_the_expanded_path_but_keeps_the_token_in_the_attachment() {
+    let read = reader_for(&[("/home/gareth/notes.txt", "content")]);
+    let tokens = split_args("read ~/notes.txt");
+    let (remaining, attachments) =
+        extract_attachments_from_tokens(&tokens, read, Some("/home/gareth"));
+
+    assert_eq!(remaining, vec!["read"]);
+    assert_eq!(attachments[0].path, "~/notes.txt");
+    assert_eq!(attachments[0].content, "content");
+}
+
+#[test]
+fn expands_home_only_when_available() {
+    assert_eq!(
+        expand_path("~/notes.txt", Some("/home/gareth")),
+        "/home/gareth/notes.txt"
+    );
+    assert_eq!(expand_path("~/notes.txt", None), "~/notes.txt");
+    assert_eq!(
+        expand_path("/etc/hosts", Some("/home/gareth")),
+        "/etc/hosts"
+    );
+    assert_eq!(expand_path("notes.txt", Some("/home/gareth")), "notes.txt");
+}
+
+#[test]
+fn formats_stdin_before_attachments() {
+    assert!(format_attached_files(Some("  \n"), &[]).is_none());
+    assert!(format_attached_files(None, &[]).is_none());
+
+    let attachments = vec![Attachment {
+        path: "notes.txt".to_string(),
+        content: "one\ntwo".to_string(),
+    }];
+    let block = format_attached_files(Some("por pipe"), &attachments).unwrap();
+
+    assert!(block.starts_with(":: ATTACHED FILES ::\n\n-- FILE: STDIN --\n"));
+    assert!(block.contains("      por pipe"));
+    assert!(block.contains("-- FILE: notes.txt --\n      one\n      two"));
+    assert!(block.ends_with("\n\n:: END ATTACHED FILES ::"));
+}
