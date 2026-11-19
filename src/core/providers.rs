@@ -14,7 +14,15 @@ struct ProviderFields {
     access: Option<String>,
     endpoint: Option<String>,
     model: Option<String>,
-    profile: Option<String>,
+}
+
+/// A profile configuration that references a provider.
+#[derive(Clone, Debug)]
+enum ProfileConfig {
+    /// A string that directly references a provider name.
+    Simple(String),
+    /// An object with a required provider name and optional model override.
+    Object { provider: String, model: Option<String> },
 }
 
 /// A resolved provider connection.
@@ -30,11 +38,12 @@ pub struct ProviderSettings {
     pub access: Option<String>,
 }
 
-/// Named providers and their inherited global settings.
+/// Named providers, profiles, and their inherited global settings.
 #[derive(Clone, Debug, Default)]
 pub struct ProviderCatalog {
     global: ProviderFields,
     providers: BTreeMap<String, ProviderFields>,
+    profiles: BTreeMap<String, ProfileConfig>,
     configured: bool,
 }
 
@@ -75,7 +84,6 @@ impl ProviderCatalog {
                         _ => unreachable!(),
                     }
                 }
-                "profile" => {}
                 name => {
                     let fields = value
                         .as_object()
@@ -89,13 +97,48 @@ impl ProviderCatalog {
                             _ => {}
                         }
                     }
-                    provider.profile = fields
-                        .get("profile")
-                        .map(|value| parse_field("profile", value))
-                        .transpose()?
-                        .flatten();
                     catalog.providers.insert(name.to_string(), provider);
                 }
+            }
+        }
+
+        // Parse profiles section
+        if let Some(profiles_section) = root.get("profiles").and_then(|v| v.as_object()) {
+            for (profile_name, profile_value) in profiles_section {
+                let config = match profile_value {
+                    Value::String(provider_name) => {
+                        // Validate provider exists
+                        if !catalog.providers.contains_key(provider_name.as_str()) {
+                            return Err(invalid(format!(
+                                "profile `{profile_name}` references unknown provider `{provider_name}`"
+                            )).into());
+                        }
+                        ProfileConfig::Simple(provider_name.clone())
+                    }
+                    Value::Object(obj) => {
+                        let provider_name = obj.get("provider")
+                            .and_then(|v| v.as_str())
+                            .ok_or_else(|| invalid(format!(
+                                "profile `{profile_name}` must have a `provider` field"
+                            )))?;
+                        // Validate provider exists
+                        if !catalog.providers.contains_key(provider_name) {
+                            return Err(invalid(format!(
+                                "profile `{profile_name}` references unknown provider `{provider_name}`"
+                            )).into());
+                        }
+                        let model = obj.get("model")
+                            .and_then(|v| v.as_str())
+                            .map(|s| s.to_string());
+                        ProfileConfig::Object { provider: provider_name.to_string(), model }
+                    }
+                    _ => {
+                        return Err(invalid(format!(
+                            "profile `{profile_name}` must be a string or object"
+                        )).into());
+                    }
+                };
+                catalog.profiles.insert(profile_name.clone(), config);
             }
         }
 
@@ -107,44 +150,29 @@ impl ProviderCatalog {
         self.providers.keys().cloned().collect()
     }
 
-    /// Returns the unique profile names configured across all providers, in sorted order.
+    /// Returns the configured profile names in sorted order.
     pub fn profiles(&self) -> Vec<String> {
-        let mut profiles: BTreeMap<String, &str> = BTreeMap::new();
-        for (name, provider) in &self.providers {
-            if let Some(ref profile) = provider.profile {
-                profiles.entry(profile.clone()).or_insert(name.as_str());
-            }
-        }
-        profiles.into_keys().collect()
+        self.profiles.keys().cloned().collect()
     }
 
-    /// Returns the provider name associated with the given profile.
+    /// Returns the provider name and optional model override for the given profile.
     ///
-    /// Returns an error if no provider has that profile or if multiple providers share it.
-    pub fn get_by_profile(&self, profile: &str) -> Result<String, Box<dyn Error>> {
-        let matches: Vec<&str> = self.providers
-            .iter()
-            .filter(|(_, p)| {
-                p.profile.as_deref()
-                    .is_some_and(|p| p.trim().eq_ignore_ascii_case(profile))
-            })
-            .map(|(name, _)| name.as_str())
-            .collect();
-
-        match matches.as_slice() {
-            [name] => Ok(name.to_string()),
-            [] => Err(invalid(format!(
-                "no provider has profile `{profile}`; configured profiles: {}",
+    /// Returns an error if the profile does not exist.
+    pub fn get_by_profile(&self, profile: &str) -> Result<(String, Option<String>), Box<dyn Error>> {
+        let config = self.profiles.get(profile).ok_or_else(|| {
+            invalid(format!(
+                "no profile named `{profile}`; configured profiles: {}",
                 self.profiles().join(", ")
-            )).into()),
-            names => Err(invalid(format!(
-                "multiple providers have profile `{profile}`: {}",
-                names.join(", ")
-            )).into()),
+            ))
+        })?;
+
+        match config {
+            ProfileConfig::Simple(provider) => Ok((provider.clone(), None)),
+            ProfileConfig::Object { provider, model } => Ok((provider.clone(), model.clone())),
         }
     }
 
-    /// Prints the raw JSON fragment of the provider with the given profile.
+    /// Prints the raw JSON fragment of the profile configuration.
     pub fn show_profile(&self, profile: &str) -> Result<(), Box<dyn Error>> {
         let path = config::path(None);
         let text = fs::read_to_string(&path).map_err(|error| {
@@ -155,15 +183,22 @@ impl ProviderCatalog {
             }
         })?;
         let root: Value = serde_json::from_str(&text)?;
-        let providers = root.get("providers")
+        let profiles_section = root.get("profiles")
             .and_then(|v| v.as_object())
-            .ok_or_else(|| invalid("no providers section in configuration"))?;
+            .ok_or_else(|| invalid("no profiles section in configuration"))?;
 
-        let provider_name = self.get_by_profile(profile)?;
-        let provider_value = providers.get(&provider_name)
-            .ok_or_else(|| invalid(format!("provider `{provider_name}` not found in configuration")))?;
+        // Validate the profile exists
+        self.profiles.get(profile).ok_or_else(|| {
+            invalid(format!(
+                "no profile named `{profile}`; configured profiles: {}",
+                self.profiles().join(", ")
+            ))
+        })?;
 
-        println!("{}", serde_json::to_string_pretty(provider_value)?);
+        let profile_value = profiles_section.get(profile)
+            .ok_or_else(|| invalid(format!("profile `{profile}` not found in configuration")))?;
+
+        println!("{}", serde_json::to_string_pretty(profile_value)?);
         Ok(())
     }
 
@@ -229,43 +264,33 @@ impl ProviderCatalog {
         }
 
         if let Some(profile) = profile {
-            let provider_name = self.get_by_profile(profile)?;
-            return self.resolve_with_model(&provider_name, model_override);
+            let (provider_name, profile_model) = self.get_by_profile(profile)?;
+            // Profile model takes precedence over CLI model override
+            let effective_model = profile_model.as_deref().or(model_override);
+            return self.resolve_with_model(&provider_name, effective_model);
         }
 
         if !self.configured {
             return ProviderSettings::from_env(model_override);
         }
 
-        let general = self
-            .providers
-            .iter()
-            .filter(|(_, provider)| {
-                provider
-                    .profile
-                    .as_deref()
-                    .is_some_and(|profile| profile.trim().eq_ignore_ascii_case("general"))
-            })
-            .map(|(name, _)| name.as_str())
-            .collect::<Vec<_>>();
-
-        match general.as_slice() {
-            [name] => self.resolve_with_model(name, model_override),
-            [] => Err(invalid(format!(
-                "no provider has profile `general`; select one with `--provider`: {}",
-                self.providers
-                    .keys()
-                    .cloned()
-                    .collect::<Vec<_>>()
-                    .join(", ")
-            ))
-            .into()),
-            names => Err(invalid(format!(
-                "multiple providers have profile `general`; select one with `--provider`: {}",
-                names.join(", ")
-            ))
-            .into()),
+        // Try to find the "general" profile in the profiles section
+        if let Some(general_config) = self.profiles.get("general") {
+            let (provider_name, profile_model) = match general_config {
+                ProfileConfig::Simple(provider) => (provider.clone(), None),
+                ProfileConfig::Object { provider, model } => (provider.clone(), model.clone()),
+            };
+            let effective_model = profile_model.as_deref().or(model_override);
+            return self.resolve_with_model(&provider_name, effective_model);
         }
+
+        // Fallback: use the first provider declared in the config
+        if let Some((name, _)) = self.providers.iter().next() {
+            return self.resolve_with_model(name, model_override);
+        }
+
+        // Last resort: environment variables
+        ProviderSettings::from_env(model_override)
     }
 
     /// Reads and prints a named provider, omitting its access token by default.

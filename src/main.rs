@@ -44,11 +44,11 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
         return Ok(());
     }
 
-    if args.profile.is_some() && (args.provider.is_some() || args.model.is_some()) {
+    if args.profile.is_some() && args.provider.is_some() {
         let mut cmd = cli::Cli::command();
         cmd.error(
             clap::error::ErrorKind::ArgumentConflict,
-            "--profile cannot be used with --provider or --model",
+            "--profile cannot be used with --provider",
         )
         .exit();
     }

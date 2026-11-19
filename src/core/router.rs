@@ -371,6 +371,14 @@ impl Service {
         self.provider_name.as_deref()
     }
 
+    /// Returns a stable key for caching, based on the endpoint URL.
+    ///
+    /// Multiple providers with the same endpoint share the same cache key,
+    /// avoiding duplicate cache files.
+    pub fn cache_key(&self) -> &str {
+        &self.endpoint
+    }
+
     /// Fetches the raw /models response from the provider.
     ///
     /// Returns the raw JSON body without parsing it.
