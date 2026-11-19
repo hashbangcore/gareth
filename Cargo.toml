@@ -23,4 +23,4 @@ serde_json = "1.0.150"
 termimad = "0.35.5"
 terminal_size = "0.4.4"
 tokio = { version = "1.52.3", features = ["full"] }
-gix-discover = "0.57.1"
+gix-discover = { version = "0.57.1", features = ["sha1"] }
