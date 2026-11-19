@@ -337,10 +337,11 @@ impl Service {
         verbose: bool,
         config_path: Option<&str>,
         provider_name: Option<&str>,
+        profile: Option<&str>,
         model_override: Option<&str>,
     ) -> Result<Self, ServiceError> {
         let config: ProviderSettings = ProviderCatalog::read(config_path)
-            .and_then(|providers| providers.select_with_model(provider_name, model_override))
+            .and_then(|providers| providers.select_with_model(provider_name, profile, model_override))
             .map_err(|error| ServiceError::Config(error.to_string()))?;
 
         if verbose {

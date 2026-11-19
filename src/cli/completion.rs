@@ -27,6 +27,13 @@ pub fn model_candidates(current: &OsStr) -> Vec<CompletionCandidate> {
     candidates(Ok(names), current)
 }
 
+pub fn profile_candidates(current: &OsStr) -> Vec<CompletionCandidate> {
+    let names = crate::core::ProviderCatalog::read(config_path().as_deref())
+        .map(|providers| providers.profiles())
+        .unwrap_or_default();
+    candidates(Ok(names), current)
+}
+
 /// Extracts the provider name from CLI arguments.
 ///
 /// Looks for `--provider <name>` or `--provider=<name>` in the args.

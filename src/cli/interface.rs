@@ -49,6 +49,15 @@ pub struct Cli {
     )]
     pub model: Option<String>,
 
+    /// Select a provider by profile name
+    #[arg(
+        long,
+        global = true,
+        value_name = "PROFILE",
+        add = ArgValueCompleter::new(crate::cli::completion::profile_candidates)
+    )]
+    pub profile: Option<String>,
+
     /// Path to the Gareth configuration file
     #[arg(long, global = true, value_hint = clap::ValueHint::FilePath)]
     pub config: Option<String>,
@@ -112,6 +121,8 @@ pub enum ListResource {
     Models,
     /// List configured model providers
     Providers,
+    /// List configured profiles
+    Profiles,
 }
 
 /// The configured resources that can be inspected.
@@ -137,6 +148,11 @@ pub enum ShowResource {
         /// Include the provider access token
         #[arg(long)]
         all: bool,
+    },
+    /// Show a profile's provider configuration
+    Profile {
+        #[arg(add = ArgValueCompleter::new(crate::cli::completion::profile_candidates))]
+        name: Option<String>,
     },
 }
 

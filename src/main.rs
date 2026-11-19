@@ -44,6 +44,15 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
         return Ok(());
     }
 
+    if args.profile.is_some() && (args.provider.is_some() || args.model.is_some()) {
+        let mut cmd = cli::Cli::command();
+        cmd.error(
+            clap::error::ErrorKind::ArgumentConflict,
+            "--profile cannot be used with --provider or --model",
+        )
+        .exit();
+    }
+
     match &args.command {
         Some(cli::Commands::Completion { shell }) => {
             cli::completion::print_script(*shell);
@@ -54,6 +63,7 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
                 args.verbose,
                 args.config.as_deref(),
                 Some(provider.as_str()),
+                None,
                 None,
             )?;
             let provider_name = provider.as_str();
@@ -101,11 +111,17 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
                         &core::ProviderCatalog::read(args.config.as_deref())?.names(),
                     );
                 }
+                cli::ListResource::Profiles => {
+                    print_profiles(
+                        &core::ProviderCatalog::read(args.config.as_deref())?.profiles(),
+                    );
+                }
                 cli::ListResource::Models => {
                     let service = core::Service::new(
                         false,
                         args.config.as_deref(),
                         args.provider.as_deref(),
+                        args.profile.as_deref(),
                         args.model.as_deref(),
                     )?;
                     let provider_name = service.provider_name().unwrap_or("default");
@@ -159,6 +175,14 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
                         &core::ProviderCatalog::read(args.config.as_deref())?.names(),
                     );
                 }
+                cli::ShowResource::Profile { name: Some(name) } => {
+                    core::ProviderCatalog::read(args.config.as_deref())?.show_profile(name)?;
+                }
+                cli::ShowResource::Profile { name: None } => {
+                    print_profiles(
+                        &core::ProviderCatalog::read(args.config.as_deref())?.profiles(),
+                    );
+                }
             }
             return Ok(());
         }
@@ -171,6 +195,7 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
         args.verbose,
         args.config.as_deref(),
         args.provider.as_deref(),
+        args.profile.as_deref(),
         args.model.as_deref(),
     )?;
     let system_instruction = args
@@ -239,6 +264,16 @@ fn print_provider_names(names: &[String]) {
     } else {
         for name in names {
             println!("{name}");
+        }
+    }
+}
+
+fn print_profiles(profiles: &[String]) {
+    if profiles.is_empty() {
+        println!("no profiles configured");
+    } else {
+        for profile in profiles {
+            println!("{profile}");
         }
     }
 }

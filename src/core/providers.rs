@@ -14,7 +14,7 @@ struct ProviderFields {
     access: Option<String>,
     endpoint: Option<String>,
     model: Option<String>,
-    role: Option<String>,
+    profile: Option<String>,
 }
 
 /// A resolved provider connection.
@@ -75,7 +75,7 @@ impl ProviderCatalog {
                         _ => unreachable!(),
                     }
                 }
-                "rol" | "role" => {}
+                "profile" => {}
                 name => {
                     let fields = value
                         .as_object()
@@ -89,10 +89,9 @@ impl ProviderCatalog {
                             _ => {}
                         }
                     }
-                    provider.role = fields
-                        .get("role")
-                        .or_else(|| fields.get("rol"))
-                        .map(|value| parse_field("role", value))
+                    provider.profile = fields
+                        .get("profile")
+                        .map(|value| parse_field("profile", value))
                         .transpose()?
                         .flatten();
                     catalog.providers.insert(name.to_string(), provider);
@@ -106,6 +105,66 @@ impl ProviderCatalog {
     /// Returns the configured provider names in sorted order.
     pub fn names(&self) -> Vec<String> {
         self.providers.keys().cloned().collect()
+    }
+
+    /// Returns the unique profile names configured across all providers, in sorted order.
+    pub fn profiles(&self) -> Vec<String> {
+        let mut profiles: BTreeMap<String, &str> = BTreeMap::new();
+        for (name, provider) in &self.providers {
+            if let Some(ref profile) = provider.profile {
+                profiles.entry(profile.clone()).or_insert(name.as_str());
+            }
+        }
+        profiles.into_keys().collect()
+    }
+
+    /// Returns the provider name associated with the given profile.
+    ///
+    /// Returns an error if no provider has that profile or if multiple providers share it.
+    pub fn get_by_profile(&self, profile: &str) -> Result<String, Box<dyn Error>> {
+        let matches: Vec<&str> = self.providers
+            .iter()
+            .filter(|(_, p)| {
+                p.profile.as_deref()
+                    .is_some_and(|p| p.trim().eq_ignore_ascii_case(profile))
+            })
+            .map(|(name, _)| name.as_str())
+            .collect();
+
+        match matches.as_slice() {
+            [name] => Ok(name.to_string()),
+            [] => Err(invalid(format!(
+                "no provider has profile `{profile}`; configured profiles: {}",
+                self.profiles().join(", ")
+            )).into()),
+            names => Err(invalid(format!(
+                "multiple providers have profile `{profile}`: {}",
+                names.join(", ")
+            )).into()),
+        }
+    }
+
+    /// Prints the raw JSON fragment of the provider with the given profile.
+    pub fn show_profile(&self, profile: &str) -> Result<(), Box<dyn Error>> {
+        let path = config::path(None);
+        let text = fs::read_to_string(&path).map_err(|error| {
+            if error.kind() == io::ErrorKind::NotFound {
+                invalid("no configuration file found")
+            } else {
+                error
+            }
+        })?;
+        let root: Value = serde_json::from_str(&text)?;
+        let providers = root.get("providers")
+            .and_then(|v| v.as_object())
+            .ok_or_else(|| invalid("no providers section in configuration"))?;
+
+        let provider_name = self.get_by_profile(profile)?;
+        let provider_value = providers.get(&provider_name)
+            .ok_or_else(|| invalid(format!("provider `{provider_name}` not found in configuration")))?;
+
+        println!("{}", serde_json::to_string_pretty(provider_value)?);
+        Ok(())
     }
 
     /// Resolves one named provider, inheriting any global fields.
@@ -158,14 +217,20 @@ impl ProviderCatalog {
         })
     }
 
-    /// Selects a provider and applies an optional model override.
+    /// Selects a provider by name, profile, or falls back to the general profile.
     pub fn select_with_model(
         &self,
         name: Option<&str>,
+        profile: Option<&str>,
         model_override: Option<&str>,
     ) -> Result<ProviderSettings, Box<dyn Error>> {
         if let Some(name) = name {
             return self.resolve_with_model(name, model_override);
+        }
+
+        if let Some(profile) = profile {
+            let provider_name = self.get_by_profile(profile)?;
+            return self.resolve_with_model(&provider_name, model_override);
         }
 
         if !self.configured {
@@ -177,9 +242,9 @@ impl ProviderCatalog {
             .iter()
             .filter(|(_, provider)| {
                 provider
-                    .role
+                    .profile
                     .as_deref()
-                    .is_some_and(|role| role.trim().eq_ignore_ascii_case("general"))
+                    .is_some_and(|profile| profile.trim().eq_ignore_ascii_case("general"))
             })
             .map(|(name, _)| name.as_str())
             .collect::<Vec<_>>();
@@ -187,7 +252,7 @@ impl ProviderCatalog {
         match general.as_slice() {
             [name] => self.resolve_with_model(name, model_override),
             [] => Err(invalid(format!(
-                "no provider has role `general`; select one with `--provider`: {}",
+                "no provider has profile `general`; select one with `--provider`: {}",
                 self.providers
                     .keys()
                     .cloned()
@@ -196,7 +261,7 @@ impl ProviderCatalog {
             ))
             .into()),
             names => Err(invalid(format!(
-                "multiple providers have role `general`; select one with `--provider`: {}",
+                "multiple providers have profile `general`; select one with `--provider`: {}",
                 names.join(", ")
             ))
             .into()),
