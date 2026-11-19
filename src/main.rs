@@ -25,6 +25,12 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
     let matches = cli::Cli::command().get_matches();
     let args = cli::Cli::from_arg_matches(&matches)?;
 
+    // Auto-refresh cache for providers missing their cache file.
+    let missing = core::cache::missing_providers(args.config.as_deref());
+    if !missing.is_empty() {
+        core::cache::refresh_providers(args.config.as_deref(), &missing).await;
+    }
+
     if args.trace
         && (args.command.is_some()
             || args.mcp.is_some()
@@ -54,48 +60,42 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
     }
 
     match &args.command {
+        Some(cli::Commands::Cache { action }) => {
+            match action {
+                cli::CacheAction::Update => {
+                    core::cache::refresh(args.config.as_deref()).await;
+                    println!("Cache updated.");
+                    return Ok(());
+                }
+            }
+        }
         Some(cli::Commands::Completion { shell }) => {
             cli::completion::print_script(*shell);
             return Ok(());
         }
         Some(cli::Commands::Inspect { provider, model }) => {
-            let service = core::Service::new(
-                args.verbose,
-                args.config.as_deref(),
-                Some(provider.as_str()),
-                None,
-                None,
-            )?;
             let provider_name = provider.as_str();
 
             // If --model is specified, extract from cache.
             if let Some(model_name) = model {
-                if let Some(block) = core::cache::get_model(provider_name, model_name)? {
-                    print!("{block}");
-                } else {
-                    // Cache miss or expired: fetch fresh first.
-                    let body = service.fetch_models_raw().await?;
-                    core::cache::put(provider_name, &body)?;
-                    if let Some(block) = core::cache::get_model(provider_name, model_name)? {
-                        print!("{block}");
-                    } else {
-                        eprintln!("Model '{model_name}' not found in provider '{provider_name}'");
+                match core::cache::get_model(provider_name, model_name)? {
+                    Some(block) => print!("{block}"),
+                    None => {
+                        eprintln!("Model '{model_name}' not found in cache for provider '{provider_name}'");
                         std::process::exit(1);
                     }
                 }
                 return Ok(());
             }
 
-            // Check cache first.
-            if let Some(cached) = core::cache::get(provider_name)? {
-                print!("{cached}");
-                return Ok(());
+            // Read from cache.
+            match core::cache::get(provider_name)? {
+                Some(cached) => print!("{cached}"),
+                None => {
+                    eprintln!("No cached data for provider '{provider_name}'");
+                    std::process::exit(1);
+                }
             }
-
-            // Fetch from the provider.
-            let body = service.fetch_models_raw().await?;
-            core::cache::put(provider_name, &body)?;
-            print!("{body}");
             return Ok(());
         }
         Some(cli::Commands::List { resource }) => {
@@ -126,15 +126,7 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
                     )?;
                     let provider_name = service.provider_name().unwrap_or("default");
 
-                    // Try cache first.
-                    let models = if let Some(ids) = core::cache::get_model_ids(provider_name)? {
-                        ids
-                    } else {
-                        // Cache miss or expired: fetch fresh raw response.
-                        let body = service.fetch_models_raw().await?;
-                        core::cache::put(provider_name, &body)?;
-                        core::cache::get_model_ids(provider_name)?.unwrap_or_default()
-                    };
+                    let models = core::cache::get_model_ids(provider_name)?.unwrap_or_default();
 
                     if models.is_empty() {
                         println!("no models available");
@@ -225,7 +217,8 @@ async fn execute(
     }
 
     match &args.command {
-        Some(cli::Commands::Completion { .. })
+        Some(cli::Commands::Cache { .. })
+        | Some(cli::Commands::Completion { .. })
         | Some(cli::Commands::Inspect { .. })
         | Some(cli::Commands::List { .. })
         | Some(cli::Commands::Show { .. }) => unreachable!(),

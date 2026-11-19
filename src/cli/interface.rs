@@ -81,6 +81,11 @@ pub struct Cli {
 /// The commands that do not process a prompt.
 #[derive(Subcommand, Debug)]
 pub enum Commands {
+    /// Cache management commands
+    Cache {
+        #[command(subcommand)]
+        action: CacheAction,
+    },
     /// Generate shell completion
     Completion { shell: clap_complete::Shell },
     /// List configured resources
@@ -107,6 +112,13 @@ pub enum Commands {
         )]
         model: Option<String>,
     },
+}
+
+/// Cache management actions.
+#[derive(Subcommand, Debug)]
+pub enum CacheAction {
+    /// Force refresh the cache for all configured providers
+    Update,
 }
 
 /// The resource collections that can be listed.

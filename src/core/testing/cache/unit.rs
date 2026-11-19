@@ -54,14 +54,14 @@ fn get_returns_none_when_expired() {
         let name = "expired-provider";
         put(name, r#"{"data":[]}"#).unwrap();
 
-        // Manually expire the meta file.
+        // Manually expire the global meta file by setting this provider's timestamp to 0.
         let cache = cache_dir().unwrap();
-        let meta = Meta {
-            fetched_at: 0,
-            ttl: TTL_SECS,
-        };
+        let mut meta: Meta = serde_json::from_str(
+            &fs::read_to_string(meta_path(&cache)).unwrap()
+        ).unwrap();
+        *meta.fetched_at.get_mut(name).unwrap() = 0;
         let meta_json = serde_json::to_string(&meta).unwrap();
-        fs::write(meta_path(&cache, name), &meta_json).unwrap();
+        fs::write(meta_path(&cache), &meta_json).unwrap();
 
         let body = get(name).unwrap();
         assert!(body.is_none());

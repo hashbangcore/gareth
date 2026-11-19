@@ -14,6 +14,8 @@ struct ProviderFields {
     access: Option<String>,
     endpoint: Option<String>,
     model: Option<String>,
+    /// Whether to cache this provider's model listing (default true).
+    cache: Option<bool>,
 }
 
 /// A profile configuration that references a provider.
@@ -94,6 +96,7 @@ impl ProviderCatalog {
                             "access" => provider.access = parse_field(field_name, field_value)?,
                             "endpoint" => provider.endpoint = parse_field(field_name, field_value)?,
                             "model" => provider.model = parse_field(field_name, field_value)?,
+                            "cache" => provider.cache = parse_bool(field_name, field_value)?,
                             _ => {}
                         }
                     }
@@ -148,6 +151,11 @@ impl ProviderCatalog {
     /// Returns the configured provider names in sorted order.
     pub fn names(&self) -> Vec<String> {
         self.providers.keys().cloned().collect()
+    }
+
+    /// Returns whether a provider should be cached (default true).
+    pub fn should_cache(&self, name: &str) -> bool {
+        self.providers.get(name).map_or(true, |p| p.cache.unwrap_or(true))
     }
 
     /// Returns the configured profile names in sorted order.
@@ -325,6 +333,14 @@ fn parse_field(name: &str, value: &Value) -> Result<Option<String>, io::Error> {
         Value::String(value) => Ok(Some(value.clone())),
         Value::Null => Ok(None),
         _ => Err(invalid(format!("provider field `{name}` must be a string"))),
+    }
+}
+
+fn parse_bool(name: &str, value: &Value) -> Result<Option<bool>, io::Error> {
+    match value {
+        Value::Bool(b) => Ok(Some(*b)),
+        Value::Null => Ok(None),
+        _ => Err(invalid(format!("provider field `{name}` must be a boolean"))),
     }
 }
 
