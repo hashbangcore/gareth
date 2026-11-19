@@ -95,8 +95,23 @@ fn skill_file(config: Option<&str>, name: &str) -> Result<PathBuf, Box<dyn std::
         })
 }
 
+/// Returns the local skills directory, preferring the git repository root.
+///
+/// If the current directory is inside a git repository, uses `.agents/skills`
+/// relative to the repository root. Otherwise, falls back to the current
+/// working directory.
+fn local_skills_root() -> PathBuf {
+    let cwd = std::env::current_dir().unwrap_or_default();
+    if let Ok((repo_path, _trust)) = gix_discover::upwards(&cwd) {
+        if let Some(work_tree) = repo_path.into_repository_and_work_tree_directories().1 {
+            return work_tree.join(".agents/skills");
+        }
+    }
+    cwd.join(".agents/skills")
+}
+
 fn entries(config: Option<&str>) -> Result<Vec<SkillEntry>, Box<dyn std::error::Error>> {
-    let local_root = std::env::current_dir()?.join(".agents/skills");
+    let local_root = local_skills_root();
     let mut local = read_entries(&local_root, Scope::Local)?;
     local.sort_by(|left, right| left.name.cmp(&right.name));
 
