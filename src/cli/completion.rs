@@ -38,6 +38,68 @@ pub fn script_candidates(current: &OsStr) -> Vec<CompletionCandidate> {
     candidates(crate::operations::scripts::names(), current)
 }
 
+pub fn script_args_candidates(current: &OsStr) -> Vec<CompletionCandidate> {
+    let Some(current_str) = current.to_str() else {
+        return Vec::new();
+    };
+
+    let cwd = match std::env::current_dir() {
+        Ok(cwd) => cwd,
+        Err(_) => return Vec::new(),
+    };
+
+    // Determine the directory to list, the relative prefix path, and the file name prefix.
+    let (dir, rel_prefix, name_prefix) = if let Some(slash_pos) = current_str.rfind('/') {
+        let parent_part = &current_str[..slash_pos];
+        let file_part = &current_str[slash_pos + 1..];
+
+        // Resolve the parent directory path.
+        let resolved_dir = if parent_part.is_empty() {
+            cwd.clone()
+        } else {
+            let parent_path = cwd.join(parent_part);
+            match parent_path.canonicalize() {
+                Ok(p) => p,
+                Err(_) => return Vec::new(),
+            }
+        };
+
+        // Build the relative prefix including the trailing slash.
+        let rel = if parent_part.is_empty() {
+            String::new()
+        } else {
+            format!("{}/", parent_part)
+        };
+
+        (resolved_dir, rel, file_part.to_string())
+    } else {
+        (cwd, String::new(), current_str.to_string())
+    };
+
+    fs_read_dir_candidates(&dir, &rel_prefix, &name_prefix)
+}
+
+fn fs_read_dir_candidates(
+    dir: &std::path::Path,
+    rel_prefix: &str,
+    name_prefix: &str,
+) -> Vec<CompletionCandidate> {
+    let Ok(entries) = std::fs::read_dir(dir) else {
+        return Vec::new();
+    };
+
+    entries
+        .filter_map(|entry| entry.ok())
+        .filter_map(|entry| entry.file_name().to_str().map(|n| n.to_string()))
+        .filter(|name| name.starts_with(name_prefix))
+        .map(|name| {
+            let entry_path = dir.join(&name);
+            let suffix = if entry_path.is_dir() { "/" } else { " " };
+            CompletionCandidate::new(format!("{rel_prefix}{name}{suffix}"))
+        })
+        .collect()
+}
+
 /// Extracts the provider name from CLI arguments.
 ///
 /// Looks for `--provider <name>` or `--provider=<name>` in the args.

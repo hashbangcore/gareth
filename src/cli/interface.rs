@@ -117,6 +117,9 @@ pub enum Commands {
         /// Name of the script to run
         #[arg(value_name = "SCRIPT", add = ArgValueCompleter::new(crate::cli::completion::script_candidates))]
         name: String,
+        /// Arguments passed to the script (use `--` to separate from gareth flags)
+        #[arg(last = true, add = ArgValueCompleter::new(crate::cli::completion::script_args_candidates))]
+        args: Vec<String>,
     },
 }
 

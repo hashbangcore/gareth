@@ -73,8 +73,8 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
             cli::completion::print_script(*shell);
             return Ok(());
         }
-        Some(cli::Commands::Script { name }) => {
-            operations::scripts::run(name)?;
+        Some(cli::Commands::Script { name, args }) => {
+            operations::scripts::run(name, args)?;
             return Ok(());
         }
         Some(cli::Commands::Inspect { provider, model }) => {

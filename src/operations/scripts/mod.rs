@@ -10,14 +10,16 @@ use std::path::{Component, Path, PathBuf};
 
 /// Runs a named script from the local `.agents/scripts` directory.
 ///
+/// Any additional arguments are forwarded to the script as-is.
+///
 /// # Errors
 ///
 /// Returns an error when the script name is invalid, the `.agents/scripts`
 /// directory does not exist, the script is not found, or execution fails.
-pub fn run(name: &str) -> Result<(), Box<dyn std::error::Error>> {
+pub fn run(name: &str, args: &[String]) -> Result<(), Box<dyn std::error::Error>> {
     let script_path = resolve_script(name)?;
     make_executable(&script_path)?;
-    execute(&script_path)
+    execute(&script_path, args)
 }
 
 /// Returns available script names from the local `.agents/scripts` directory.
@@ -116,14 +118,16 @@ fn make_executable(path: &Path) -> Result<(), Box<dyn std::error::Error>> {
     Ok(())
 }
 
-/// Executes a script and exits with its status code.
-fn execute(script: &Path) -> Result<(), Box<dyn std::error::Error>> {
+/// Executes a script with the given arguments and exits with its status code.
+fn execute(script: &Path, args: &[String]) -> Result<(), Box<dyn std::error::Error>> {
     let mut cmd = std::process::Command::new(script);
     cmd.env_clear();
 
     for (key, value) in env_vars() {
         cmd.env(key, value);
     }
+
+    cmd.args(args);
 
     let status = cmd.status().map_err(|e| {
         io::Error::new(
