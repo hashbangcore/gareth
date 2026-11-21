@@ -73,6 +73,10 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
             cli::completion::print_script(*shell);
             return Ok(());
         }
+        Some(cli::Commands::Script { name }) => {
+            operations::scripts::run(name)?;
+            return Ok(());
+        }
         Some(cli::Commands::Inspect { provider, model }) => {
             let provider_name = provider.as_str();
 
@@ -221,7 +225,8 @@ async fn execute(
         | Some(cli::Commands::Completion { .. })
         | Some(cli::Commands::Inspect { .. })
         | Some(cli::Commands::List { .. })
-        | Some(cli::Commands::Show { .. }) => unreachable!(),
+        | Some(cli::Commands::Show { .. })
+        | Some(cli::Commands::Script { .. }) => unreachable!(),
         None => {
             let prompt_text = pipeline_request(&args.prompt, &stdin)
                 .or_else(|| system_instruction.map(|_| "Follow the system instructions.".into()))

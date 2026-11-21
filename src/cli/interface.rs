@@ -112,6 +112,12 @@ pub enum Commands {
         )]
         model: Option<String>,
     },
+    /// Run a local agent script from `.agents/scripts`
+    Script {
+        /// Name of the script to run
+        #[arg(value_name = "SCRIPT", add = ArgValueCompleter::new(crate::cli::completion::script_candidates))]
+        name: String,
+    },
 }
 
 /// Cache management actions.

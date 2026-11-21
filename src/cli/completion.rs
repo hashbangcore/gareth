@@ -34,6 +34,10 @@ pub fn profile_candidates(current: &OsStr) -> Vec<CompletionCandidate> {
     candidates(Ok(names), current)
 }
 
+pub fn script_candidates(current: &OsStr) -> Vec<CompletionCandidate> {
+    candidates(crate::operations::scripts::names(), current)
+}
+
 /// Extracts the provider name from CLI arguments.
 ///
 /// Looks for `--provider <name>` or `--provider=<name>` in the args.
