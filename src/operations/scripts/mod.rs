@@ -1,50 +1,60 @@
-//! Executes local agent scripts from `.agents/scripts`.
+//! Executes local and global agent scripts from `.agents/scripts`.
 //!
-//! Scripts are resolved relative to the git repository root (`.agents/scripts`)
-//! or the current working directory if not inside a git repository.
-//! No global or home-directory scripts are supported.
+//! Scripts are resolved from the local `.agents/scripts` directory (relative to
+//! the git repository root or current working directory) and the global
+//! `~/.agents/scripts` directory. When the same script name exists in both
+//! locations, the local script takes priority.
 
+use std::collections::BTreeSet;
 use std::fs;
 use std::io;
 use std::path::{Component, Path, PathBuf};
 
-/// Runs a named script from the local `.agents/scripts` directory.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Scope {
+    Local,
+    Global,
+}
+
+struct ScriptEntry {
+    name: String,
+    path: PathBuf,
+    scope: Scope,
+}
+
+/// Runs a named script from `.agents/scripts`.
 ///
-/// Any additional arguments are forwarded to the script as-is.
+/// Local scripts (in the repository or current directory) take priority over
+/// global scripts (in `~/.agents/scripts`). Any additional arguments are
+/// forwarded to the script as-is.
 ///
 /// # Errors
 ///
-/// Returns an error when the script name is invalid, the `.agents/scripts`
-/// directory does not exist, the script is not found, or execution fails.
+/// Returns an error when the script name is invalid, no `.agents/scripts`
+/// directory exists, the script is not found, or execution fails.
 pub fn run(name: &str, args: &[String]) -> Result<(), Box<dyn std::error::Error>> {
     let script_path = resolve_script(name)?;
     make_executable(&script_path)?;
     execute(&script_path, args)
 }
 
-/// Returns available script names from the local `.agents/scripts` directory.
+/// Returns available script names from local and global `.agents/scripts` directories.
+///
+/// Local scripts take priority: if a script with the same name exists in both
+/// locations, only the local name is returned. Names are sorted alphabetically.
 pub fn names() -> Result<Vec<String>, Box<dyn std::error::Error>> {
-    let scripts_dir = scripts_dir()?;
-    let mut result = Vec::new();
-
-    for entry in fs::read_dir(&scripts_dir)? {
-        let entry = entry?;
-        let path = entry.path();
-        if path.is_file()
-            && let Some(file_name) = entry.file_name().to_str()
-        {
-            result.push(file_name.to_string());
-        }
-    }
-
+    let mut result: Vec<String> = entries()
+        .into_iter()
+        .map(|entry| entry.name)
+        .collect();
     result.sort();
     Ok(result)
 }
 
 /// Resolves a script name to its absolute path.
 ///
-/// Validates the name, locates the `.agents/scripts` directory, and returns
-/// the canonical path to the script file.
+/// Validates the name, searches both local and global `.agents/scripts`
+/// directories (local first), and returns the canonical path to the script file.
 fn resolve_script(name: &str) -> Result<PathBuf, Box<dyn std::error::Error>> {
     let name_path = Path::new(name);
     let mut components = name_path.components();
@@ -52,32 +62,42 @@ fn resolve_script(name: &str) -> Result<PathBuf, Box<dyn std::error::Error>> {
         return Err(io::Error::new(io::ErrorKind::InvalidInput, "invalid script name").into());
     }
 
-    let scripts_dir = scripts_dir()?;
-    let script_path = scripts_dir.join(name);
-
-    if !script_path.is_file() {
-        return Err(io::Error::new(
-            io::ErrorKind::NotFound,
-            format!("script '{name}' not found"),
-        )
-        .into());
-    }
-
-    Ok(fs::canonicalize(&script_path)?)
+    entries()
+        .into_iter()
+        .find(|entry| entry.name == name)
+        .map(|entry| entry.path)
+        .ok_or_else(|| {
+            io::Error::new(io::ErrorKind::NotFound, format!("script '{name}' not found")).into()
+        })
 }
 
-/// Returns the `.agents/scripts` directory path.
+/// Returns all script entries from local and global directories.
+///
+/// Local scripts are listed first. Global scripts with the same name as a local
+/// script are excluded.
+fn entries() -> Vec<ScriptEntry> {
+    let mut local = read_entries(local_scripts_dir(), Scope::Local);
+    local.sort_by(|left, right| left.name.cmp(&right.name));
+
+    let local_names = local
+        .iter()
+        .map(|entry| entry.name.clone())
+        .collect::<BTreeSet<_>>();
+
+    let mut global = read_entries(global_scripts_dir(), Scope::Global);
+    global.retain(|entry| !local_names.contains(&entry.name));
+    global.sort_by(|left, right| left.name.cmp(&right.name));
+
+    local.extend(global);
+    local
+}
+
+/// Returns the local `.agents/scripts` directory path.
 ///
 /// If inside a git repository, uses the repository root. Otherwise, uses the
 /// current working directory.
-///
-/// # Errors
-///
-/// Returns an error if `.agents/scripts` does not exist at the resolved location.
-fn scripts_dir() -> Result<PathBuf, Box<dyn std::error::Error>> {
-    let cwd = std::env::current_dir()
-        .map_err(|e| io::Error::new(e.kind(), "unable to determine current working directory"))?;
-
+fn local_scripts_dir() -> PathBuf {
+    let cwd = std::env::current_dir().unwrap_or_default();
     let base = if let Ok((repo_path, _trust)) = gix_discover::upwards(&cwd) {
         repo_path
             .into_repository_and_work_tree_directories()
@@ -87,18 +107,44 @@ fn scripts_dir() -> Result<PathBuf, Box<dyn std::error::Error>> {
     } else {
         cwd
     };
+    base.join(".agents/scripts")
+}
 
-    let scripts_dir = base.join(".agents/scripts");
+/// Returns the global `~/.agents/scripts` directory path.
+fn global_scripts_dir() -> PathBuf {
+    std::env::var_os("HOME")
+        .map(|home| PathBuf::from(home).join(".agents/scripts"))
+        .unwrap_or_default()
+}
 
-    if !scripts_dir.is_dir() {
-        return Err(io::Error::new(
-            io::ErrorKind::NotFound,
-            "no `.agents/scripts` directory found",
-        )
-        .into());
+/// Reads script entries from the given directory.
+///
+/// Returns an empty vector if the directory does not exist.
+fn read_entries(dir: PathBuf, scope: Scope) -> Vec<ScriptEntry> {
+    let Ok(entries) = fs::read_dir(&dir) else {
+        return Vec::new();
+    };
+
+    let mut scripts = Vec::new();
+    for entry in entries {
+        let Ok(entry) = entry else {
+            continue;
+        };
+        let path = entry.path();
+        if path.is_file()
+            && let Some(file_name) = entry.file_name().to_str()
+        {
+            if let Ok(canonical) = fs::canonicalize(&path) {
+                scripts.push(ScriptEntry {
+                    name: file_name.to_string(),
+                    path: canonical,
+                    scope,
+                });
+            }
+        }
     }
 
-    Ok(scripts_dir)
+    scripts
 }
 
 /// Ensures a file has the user execute permission bit set.
