@@ -7,7 +7,7 @@ use std::path::{Component, Path, PathBuf};
 
 use crate::operations::mcp::config::Config;
 
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, PartialEq)]
 enum Scope {
     Local,
     Global,
@@ -46,8 +46,12 @@ pub fn load(config: Option<&str>, name: &str) -> Result<String, Box<dyn std::err
 }
 
 /// Lists skills from the local and configured global directories.
+///
+/// Shows all skills: local skills first, then global skills. Unlike
+/// `entries()`, this does not filter out global skills that share a name
+/// with a local skill — the viewer should see everything available.
 pub fn list(config: Option<&str>) -> Result<(), Box<dyn std::error::Error>> {
-    let skills = entries(config)?;
+    let skills = all_entries(config)?;
 
     if skills.is_empty() {
         println!("no skills configured");
@@ -61,11 +65,16 @@ pub fn list(config: Option<&str>) -> Result<(), Box<dyn std::error::Error>> {
 }
 
 /// Returns available skill names, preferring local skills.
+///
+/// Local skills take priority: if a skill with the same name exists in both
+/// locations, only the local name is returned. Names are sorted alphabetically.
 pub fn names(config: Option<&str>) -> Result<Vec<String>, Box<dyn std::error::Error>> {
-    Ok(entries(config)?
+    let mut result: Vec<String> = entries(config)?
         .into_iter()
         .map(|skill| skill.name)
-        .collect())
+        .collect();
+    result.sort();
+    Ok(result)
 }
 
 /// Prints the YAML metadata block of a named skill.
@@ -79,19 +88,40 @@ pub fn show_metadata(config: Option<&str>, name: &str) -> Result<(), Box<dyn std
     Ok(())
 }
 
+/// Parses a skill reference that may include a scope prefix.
+///
+/// Supports `local:name`, `global:name`, or plain `name` (no prefix).
+/// Returns `(scope_filter, bare_name)` where `scope_filter` is `None` when
+/// no prefix is provided.
+fn parse_skill_ref(ref_str: &str) -> (Option<Scope>, &str) {
+    if let Some(rest) = ref_str.strip_prefix("local:") {
+        (Some(Scope::Local), rest)
+    } else if let Some(rest) = ref_str.strip_prefix("global:") {
+        (Some(Scope::Global), rest)
+    } else {
+        (None, ref_str)
+    }
+}
+
 fn skill_file(config: Option<&str>, name: &str) -> Result<PathBuf, Box<dyn std::error::Error>> {
-    let name_path = Path::new(name);
+    let (scope_filter, bare_name) = parse_skill_ref(name);
+    let name_path = Path::new(bare_name);
     let mut components = name_path.components();
     if !matches!(components.next(), Some(Component::Normal(_))) || components.next().is_some() {
         return Err(io::Error::new(io::ErrorKind::InvalidInput, "invalid skill name").into());
     }
 
-    entries(config)?
-        .into_iter()
-        .find(|skill| skill.name == name)
+    let all = all_entries(config)?;
+    all.into_iter()
+        .filter(|skill| skill.name == bare_name)
+        .filter(|skill| match scope_filter {
+            Some(scope) => skill.scope == scope,
+            None => true,
+        })
+        .next()
         .map(|skill| skill.path)
         .ok_or_else(|| {
-            io::Error::new(io::ErrorKind::NotFound, format!("no skill named `{name}`")).into()
+            io::Error::new(io::ErrorKind::NotFound, format!("no skill named `{bare_name}`")).into()
         })
 }
 
@@ -110,24 +140,38 @@ fn local_skills_root() -> PathBuf {
     cwd.join(".agents/skills")
 }
 
-fn entries(config: Option<&str>) -> Result<Vec<SkillEntry>, Box<dyn std::error::Error>> {
+/// Returns all skill entries from local and global directories without filtering.
+///
+/// Local skills are listed first, then global skills. Both are sorted
+/// alphabetically within their scope.
+fn all_entries(config: Option<&str>) -> Result<Vec<SkillEntry>, Box<dyn std::error::Error>> {
     let local_root = local_skills_root();
     let mut local = read_entries(&local_root, Scope::Local)?;
     local.sort_by(|left, right| left.name.cmp(&right.name));
 
-    let local_names = local
-        .iter()
-        .map(|skill| skill.name.clone())
-        .collect::<BTreeSet<_>>();
     let mut global = match global_skills_root(config)? {
         Some(root) => read_entries(&root, Scope::Global)?,
         None => Vec::new(),
     };
-    global.retain(|skill| !local_names.contains(&skill.name));
     global.sort_by(|left, right| left.name.cmp(&right.name));
 
-    local.extend(global);
-    Ok(local)
+    let mut result = local;
+    result.extend(global);
+    Ok(result)
+}
+
+fn entries(config: Option<&str>) -> Result<Vec<SkillEntry>, Box<dyn std::error::Error>> {
+    let all = all_entries(config)?;
+    let local_names = all
+        .iter()
+        .filter(|skill| skill.scope == Scope::Local)
+        .map(|skill| skill.name.clone())
+        .collect::<BTreeSet<_>>();
+
+    Ok(all
+        .into_iter()
+        .filter(|skill| skill.scope == Scope::Local || !local_names.contains(&skill.name))
+        .collect())
 }
 
 fn read_entries(root: &Path, scope: Scope) -> Result<Vec<SkillEntry>, Box<dyn std::error::Error>> {

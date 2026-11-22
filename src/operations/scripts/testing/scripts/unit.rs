@@ -1,5 +1,12 @@
 use super::*;
 
+static COUNTER: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+
+fn unique_id(suffix: &str) -> String {
+    let n = COUNTER.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    format!("gareth-scripts-{}-{}-{}", std::process::id(), n, suffix)
+}
+
 #[test]
 fn local_scripts_dir_resolves_to_repo_root() {
     let path = local_scripts_dir();
@@ -71,8 +78,7 @@ fn make_executable_is_idempotent() {
 
 #[test]
 fn local_script_takes_priority_over_global_with_same_name() {
-    let tmp = std::env::temp_dir()
-        .join(format!("gareth-scripts-priority-{}", std::process::id()));
+    let tmp = std::env::temp_dir().join(unique_id("priority"));
     let local_dir = tmp.join("local/.agents/scripts");
     let global_dir = tmp.join("global/.agents/scripts");
     fs::create_dir_all(&local_dir).unwrap();
@@ -114,8 +120,7 @@ fn local_script_takes_priority_over_global_with_same_name() {
 
 #[test]
 fn names_returns_unique_sorted_scripts() {
-    let tmp = std::env::temp_dir()
-        .join(format!("gareth-scripts-names-{}", std::process::id()));
+    let tmp = std::env::temp_dir().join(unique_id("names"));
     let local_dir = tmp.join("local/.agents/scripts");
     let global_dir = tmp.join("global/.agents/scripts");
     fs::create_dir_all(&local_dir).unwrap();
@@ -145,8 +150,7 @@ fn names_returns_unique_sorted_scripts() {
 
 #[test]
 fn resolve_script_finds_global_when_local_does_not_exist() {
-    let tmp = std::env::temp_dir()
-        .join(format!("gareth-scripts-global-{}", std::process::id()));
+    let tmp = std::env::temp_dir().join(unique_id("global"));
     let local_dir = tmp.join("local/.agents/scripts");
     let global_dir = tmp.join("global/.agents/scripts");
     fs::create_dir_all(&local_dir).unwrap();

@@ -48,8 +48,12 @@ pub fn run(name: &str, args: &[String]) -> Result<(), Box<dyn std::error::Error>
 }
 
 /// Lists scripts from local and global `.agents/scripts` directories.
+///
+/// Shows all scripts: local scripts first, then global scripts. Unlike
+/// `entries()`, this does not filter out global scripts that share a name
+/// with a local script — the viewer should see everything available.
 pub fn list() {
-    let scripts = entries();
+    let scripts = all_entries();
 
     if scripts.is_empty() {
         println!("no scripts configured");
@@ -86,24 +90,64 @@ pub fn names() -> Result<Vec<String>, Box<dyn std::error::Error>> {
     Ok(result)
 }
 
+/// Parses a script reference that may include a scope prefix.
+///
+/// Supports `local:name`, `global:name`, or plain `name` (no prefix).
+/// Returns `(scope_filter, bare_name)` where `scope_filter` is `None` when
+/// no prefix is provided.
+fn parse_script_ref(ref_str: &str) -> (Option<Scope>, &str) {
+    if let Some(rest) = ref_str.strip_prefix("local:") {
+        (Some(Scope::Local), rest)
+    } else if let Some(rest) = ref_str.strip_prefix("global:") {
+        (Some(Scope::Global), rest)
+    } else {
+        (None, ref_str)
+    }
+}
+
 /// Resolves a script name to its absolute path.
 ///
 /// Validates the name, searches both local and global `.agents/scripts`
 /// directories (local first), and returns the canonical path to the script file.
+///
+/// Supports scope prefixes: `local:name` or `global:name` to target a specific
+/// scope when the same name exists in both locations.
 fn resolve_script(name: &str) -> Result<PathBuf, Box<dyn std::error::Error>> {
-    let name_path = Path::new(name);
+    let (scope_filter, bare_name) = parse_script_ref(name);
+    let name_path = Path::new(bare_name);
     let mut components = name_path.components();
     if !matches!(components.next(), Some(Component::Normal(_))) || components.next().is_some() {
         return Err(io::Error::new(io::ErrorKind::InvalidInput, "invalid script name").into());
     }
 
-    entries()
-        .into_iter()
-        .find(|entry| entry.name == name)
+    let all = all_entries();
+    all.into_iter()
+        .filter(|entry| entry.name == bare_name)
+        .filter(|entry| match scope_filter {
+            Some(scope) => entry.scope == scope,
+            None => true,
+        })
+        .next()
         .map(|entry| entry.path)
         .ok_or_else(|| {
-            io::Error::new(io::ErrorKind::NotFound, format!("script '{name}' not found")).into()
+            io::Error::new(io::ErrorKind::NotFound, format!("script '{bare_name}' not found")).into()
         })
+}
+
+/// Returns all script entries from local and global directories without filtering.
+///
+/// Local scripts are listed first, then global scripts. Both are sorted
+/// alphabetically within their scope.
+fn all_entries() -> Vec<ScriptEntry> {
+    let mut local = read_entries(local_scripts_dir(), Scope::Local);
+    local.sort_by(|left, right| left.name.cmp(&right.name));
+
+    let mut global = read_entries(global_scripts_dir(), Scope::Global);
+    global.sort_by(|left, right| left.name.cmp(&right.name));
+
+    let mut result = local;
+    result.extend(global);
+    result
 }
 
 /// Returns all script entries from local and global directories.
@@ -111,20 +155,16 @@ fn resolve_script(name: &str) -> Result<PathBuf, Box<dyn std::error::Error>> {
 /// Local scripts are listed first. Global scripts with the same name as a local
 /// script are excluded.
 fn entries() -> Vec<ScriptEntry> {
-    let mut local = read_entries(local_scripts_dir(), Scope::Local);
-    local.sort_by(|left, right| left.name.cmp(&right.name));
-
-    let local_names = local
+    let all = all_entries();
+    let local_names = all
         .iter()
+        .filter(|entry| entry.scope == Scope::Local)
         .map(|entry| entry.name.clone())
         .collect::<BTreeSet<_>>();
 
-    let mut global = read_entries(global_scripts_dir(), Scope::Global);
-    global.retain(|entry| !local_names.contains(&entry.name));
-    global.sort_by(|left, right| left.name.cmp(&right.name));
-
-    local.extend(global);
-    local
+    all.into_iter()
+        .filter(|entry| entry.scope == Scope::Local || !local_names.contains(&entry.name))
+        .collect()
 }
 
 /// Returns the local `.agents/scripts` directory path.
