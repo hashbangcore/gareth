@@ -138,6 +138,8 @@ pub enum ListResource {
     McpServers,
     /// List configured skills
     Skills,
+    /// List available scripts
+    Scripts,
     /// List models available from the selected provider
     Models,
     /// List configured model providers
@@ -160,6 +162,11 @@ pub enum ShowResource {
     /// Show a skill's metadata
     Skill {
         #[arg(add = ArgValueCompleter::new(crate::cli::completion::skill_candidates))]
+        name: Option<String>,
+    },
+    /// Show a script's content
+    Script {
+        #[arg(add = ArgValueCompleter::new(crate::cli::completion::script_candidates))]
         name: Option<String>,
     },
     /// Show a model provider's settings

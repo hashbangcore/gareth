@@ -110,6 +110,9 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
                 cli::ListResource::Skills => {
                     operations::skills::list(args.config.as_deref())?;
                 }
+                cli::ListResource::Scripts => {
+                    operations::scripts::list();
+                }
                 cli::ListResource::Providers => {
                     print_provider_names(
                         &core::ProviderCatalog::read(args.config.as_deref())?.names(),
@@ -159,6 +162,12 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
                 }
                 cli::ShowResource::Skill { name: None } => {
                     operations::skills::list(args.config.as_deref())?;
+                }
+                cli::ShowResource::Script { name: Some(name) } => {
+                    operations::scripts::show(name)?;
+                }
+                cli::ShowResource::Script { name: None } => {
+                    operations::scripts::list();
                 }
                 cli::ShowResource::Provider {
                     name: Some(name),

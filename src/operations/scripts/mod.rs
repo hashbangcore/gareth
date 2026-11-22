@@ -16,6 +16,15 @@ enum Scope {
     Global,
 }
 
+impl Scope {
+    fn label(self) -> &'static str {
+        match self {
+            Self::Local => "local",
+            Self::Global => "global",
+        }
+    }
+}
+
 struct ScriptEntry {
     name: String,
     path: PathBuf,
@@ -36,6 +45,32 @@ pub fn run(name: &str, args: &[String]) -> Result<(), Box<dyn std::error::Error>
     let script_path = resolve_script(name)?;
     make_executable(&script_path)?;
     execute(&script_path, args)
+}
+
+/// Lists scripts from local and global `.agents/scripts` directories.
+pub fn list() {
+    let scripts = entries();
+
+    if scripts.is_empty() {
+        println!("no scripts configured");
+    } else {
+        for script in scripts {
+            println!("{:<6} {}", script.scope.label(), script.name);
+        }
+    }
+}
+
+/// Prints the content of a named script.
+///
+/// # Errors
+///
+/// Returns an error when the script name is invalid, the script is not found,
+/// or the file cannot be read.
+pub fn show(name: &str) -> Result<(), Box<dyn std::error::Error>> {
+    let script_path = resolve_script(name)?;
+    let content = fs::read_to_string(&script_path)?;
+    print!("{content}");
+    Ok(())
 }
 
 /// Returns available script names from local and global `.agents/scripts` directories.
