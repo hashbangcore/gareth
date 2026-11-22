@@ -1,0 +1,19 @@
+#!/usr/bin/env execlineb
+
+elgetopt "hp:"
+importas -D "" help ELGETOPT_h 
+importas -D "" prompt ELGETOPT_p
+elgetpositionals
+
+ifelse { eltest -n "$help" } {
+  echo "local:script [-h] [-p prompt] [files...]"
+}
+pipeline {
+  larry "git status" "git diff --staged $@"
+}
+pipeline {
+  gareth --skill commit --profile committer "$prompt"
+}
+foreground {
+ git commit "$@" -e -F -
+}
