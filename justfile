@@ -1,6 +1,6 @@
 mod dist
 
-default: watch
+default: check
 
 release:
     just  release-info
@@ -16,9 +16,8 @@ release-build:
     just dist::checksum
     just dist::upload
 
-hint := ""
-commit *files="":
-    gareth repo commit {{ if hint != "" { "--hint " + quote(hint) } else { "" } }} {{ files }} | git commit {{ files }} -F - --edit
+commit hint="" *files="":
+    gareth script commit -- -p {{ quote(hint) }} {{ files }}
 
 install:
     cargo install --path . --bin gareth
@@ -28,3 +27,8 @@ dump:
 
 watch task="check":
     cargo watch -c -w src -x {{ task }}
+
+check:
+    cargo check
+    cargo test
+    cargo clippy
