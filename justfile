@@ -21,6 +21,7 @@ commit hint="" *files="":
 
 install:
     cargo install --path . --bin gareth
+    cd ~/work/environment/dotfiles/source/completions && gareth completion bash > gareth && just
 
 dump:
     find src -type f -exec sh -c 'for f; do echo "--- $f ---"; cat "$f"; done' sh {} + | larry "tree -I 'docs|target|result'" 

@@ -7,7 +7,70 @@ pub fn mcp_candidates(current: &OsStr) -> Vec<CompletionCandidate> {
 }
 
 pub fn skill_candidates(current: &OsStr) -> Vec<CompletionCandidate> {
-    candidates(crate::operations::skills::names(config_path().as_deref()), current)
+    let Some(current_str) = current.to_str() else {
+        return Vec::new();
+    };
+    let bare_current = current_str
+        .strip_prefix("local:")
+        .or_else(|| current_str.strip_prefix("global:"))
+        .unwrap_or(current_str);
+
+    let all = crate::operations::skills::all_entries_for_completion(config_path().as_deref())
+        .unwrap_or_default();
+
+    let name_counts: std::collections::HashMap<String, usize> = all
+        .iter()
+        .map(|e| e.name.clone())
+        .fold(std::collections::HashMap::new(), |mut map, name| {
+            *map.entry(name).or_insert(0) += 1;
+            map
+        });
+
+    let mut candidates = Vec::new();
+
+    // Determine if user is typing a scope prefix
+    let scope_prefix = if current_str.starts_with("local:") {
+        Some("local")
+    } else if current_str.starts_with("global:") {
+        Some("global")
+    } else {
+        None
+    };
+
+    if let Some(prefix) = scope_prefix {
+        // User typed `local:` or `global:` — show ALL items from that scope
+        for entry in &all {
+            let scope_label = entry.scope.label();
+            if scope_label == prefix && entry.name.starts_with(bare_current) {
+                let candidate_text = format!("{}:{}", scope_label, entry.name);
+                if candidate_text.starts_with(current_str) {
+                    candidates.push(CompletionCandidate::new(candidate_text));
+                }
+            }
+        }
+    } else {
+        // No prefix: show bare names for all unique names, plus prefixed for duplicates
+        let mut seen_names = std::collections::HashSet::new();
+        for entry in &all {
+            if entry.name.starts_with(bare_current) {
+                if seen_names.insert(entry.name.clone()) {
+                    if entry.name.starts_with(current_str) {
+                        candidates.push(CompletionCandidate::new(entry.name.clone()));
+                    }
+                }
+            }
+        }
+        for entry in &all {
+            if name_counts[&entry.name] > 1 {
+                let candidate_text = format!("{}:{}", entry.scope.label(), entry.name);
+                if candidate_text.starts_with(current_str) {
+                    candidates.push(CompletionCandidate::new(candidate_text));
+                }
+            }
+        }
+    }
+
+    candidates
 }
 
 pub fn provider_candidates(current: &OsStr) -> Vec<CompletionCandidate> {
@@ -35,7 +98,69 @@ pub fn profile_candidates(current: &OsStr) -> Vec<CompletionCandidate> {
 }
 
 pub fn script_candidates(current: &OsStr) -> Vec<CompletionCandidate> {
-    candidates(crate::operations::scripts::names(), current)
+    let Some(current_str) = current.to_str() else {
+        return Vec::new();
+    };
+    let bare_current = current_str
+        .strip_prefix("local:")
+        .or_else(|| current_str.strip_prefix("global:"))
+        .unwrap_or(current_str);
+
+    let all = crate::operations::scripts::all_entries_for_completion();
+
+    let name_counts: std::collections::HashMap<String, usize> = all
+        .iter()
+        .map(|e| e.name.clone())
+        .fold(std::collections::HashMap::new(), |mut map, name| {
+            *map.entry(name).or_insert(0) += 1;
+            map
+        });
+
+    let mut candidates = Vec::new();
+
+    // Determine if user is typing a scope prefix
+    let scope_prefix = if current_str.starts_with("local:") {
+        Some("local")
+    } else if current_str.starts_with("global:") {
+        Some("global")
+    } else {
+        None
+    };
+
+    if let Some(prefix) = scope_prefix {
+        // User typed `local:` or `global:` — show ALL items from that scope
+        for entry in &all {
+            let scope_label = entry.scope.label();
+            if scope_label == prefix && entry.name.starts_with(bare_current) {
+                let candidate_text = format!("{}:{}", scope_label, entry.name);
+                if candidate_text.starts_with(current_str) {
+                    candidates.push(CompletionCandidate::new(candidate_text));
+                }
+            }
+        }
+    } else {
+        // No prefix: show bare names for all unique names, plus prefixed for duplicates
+        let mut seen_names = std::collections::HashSet::new();
+        for entry in &all {
+            if entry.name.starts_with(bare_current) {
+                if seen_names.insert(entry.name.clone()) {
+                    if entry.name.starts_with(current_str) {
+                        candidates.push(CompletionCandidate::new(entry.name.clone()));
+                    }
+                }
+            }
+        }
+        for entry in &all {
+            if name_counts[&entry.name] > 1 {
+                let candidate_text = format!("{}:{}", entry.scope.label(), entry.name);
+                if candidate_text.starts_with(current_str) {
+                    candidates.push(CompletionCandidate::new(candidate_text));
+                }
+            }
+        }
+    }
+
+    candidates
 }
 
 pub fn script_args_candidates(current: &OsStr) -> Vec<CompletionCandidate> {

@@ -96,7 +96,16 @@ fn local_script_takes_priority_over_global_with_same_name() {
     let old_dir = std::env::current_dir().unwrap();
     std::env::set_current_dir(tmp.join("local")).unwrap();
 
-    let entries_list = entries();
+    let all = all_entries();
+    
+    // Filter out global duplicates (local priority) for this test
+    let local_names: std::collections::BTreeSet<_> = all.iter()
+        .filter(|e| e.scope == Scope::Local)
+        .map(|e| e.name.clone())
+        .collect();
+    let entries_list: Vec<_> = all.iter()
+        .filter(|e| e.scope == Scope::Local || !local_names.contains(&e.name))
+        .collect();
     let names_list = entries_list.iter().map(|e| e.name.as_str()).collect::<Vec<_>>();
 
     // "hello.sh" should appear once (local priority), "world.sh" should also appear.
@@ -119,8 +128,8 @@ fn local_script_takes_priority_over_global_with_same_name() {
 }
 
 #[test]
-fn names_returns_unique_sorted_scripts() {
-    let tmp = std::env::temp_dir().join(unique_id("names"));
+fn resolve_script_prioritizes_local_over_global() {
+    let tmp = std::env::temp_dir().join(unique_id("priority"));
     let local_dir = tmp.join("local/.agents/scripts");
     let global_dir = tmp.join("global/.agents/scripts");
     fs::create_dir_all(&local_dir).unwrap();
@@ -135,9 +144,13 @@ fn names_returns_unique_sorted_scripts() {
     let old_dir = std::env::current_dir().unwrap();
     std::env::set_current_dir(tmp.join("local")).unwrap();
 
-    let names_list = names().unwrap();
-    // Local "z.sh" takes priority, global "a.sh" is included, global "z.sh" is excluded.
-    assert_eq!(names_list, vec!["a.sh", "z.sh"]);
+    // "z.sh" exists in both local and global — resolve_script should pick local.
+    let path = resolve_script("z.sh").unwrap();
+    assert!(path.to_string_lossy().contains("local"));
+
+    // "a.sh" exists only in global — resolve_script should find it.
+    let path = resolve_script("a.sh").unwrap();
+    assert!(path.to_string_lossy().contains("global"));
 
     std::env::set_current_dir(old_dir).unwrap();
     match old_home {

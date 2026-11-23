@@ -11,6 +11,11 @@ repository = "https://github.com/hashbangcore/gareth"
 rust-version = "1.88"
 version = "0.5.0"
 
+[profile.dev]
+opt-level = 0
+debug = 0
+incremental = true
+
 [dependencies]
 chrono = "0.4.45"
 clap = { version = "4.6.1", features = ["derive"] }

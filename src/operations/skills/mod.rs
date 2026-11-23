@@ -1,6 +1,5 @@
 //! Loads named skills and formats their system instructions.
 
-use std::collections::BTreeSet;
 use std::fs;
 use std::io;
 use std::path::{Component, Path, PathBuf};
@@ -26,6 +25,29 @@ struct SkillEntry {
     name: String,
     path: PathBuf,
     scope: Scope,
+}
+
+/// Completion entry for skills (exposed for autocompletion).
+#[derive(Clone)]
+pub struct CompletionSkillEntry {
+    pub name: String,
+    pub scope: CompletionScope,
+}
+
+#[derive(Clone, Copy, PartialEq)]
+pub enum CompletionScope {
+    Local,
+    Global,
+}
+
+impl CompletionScope {
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Local => "local",
+            Self::Global => "global",
+        }
+    }
+
 }
 
 /// Reads a named skill, preferring the repository-local directory.
@@ -62,19 +84,6 @@ pub fn list(config: Option<&str>) -> Result<(), Box<dyn std::error::Error>> {
     }
 
     Ok(())
-}
-
-/// Returns available skill names, preferring local skills.
-///
-/// Local skills take priority: if a skill with the same name exists in both
-/// locations, only the local name is returned. Names are sorted alphabetically.
-pub fn names(config: Option<&str>) -> Result<Vec<String>, Box<dyn std::error::Error>> {
-    let mut result: Vec<String> = entries(config)?
-        .into_iter()
-        .map(|skill| skill.name)
-        .collect();
-    result.sort();
-    Ok(result)
 }
 
 /// Prints the YAML metadata block of a named skill.
@@ -160,20 +169,6 @@ fn all_entries(config: Option<&str>) -> Result<Vec<SkillEntry>, Box<dyn std::err
     Ok(result)
 }
 
-fn entries(config: Option<&str>) -> Result<Vec<SkillEntry>, Box<dyn std::error::Error>> {
-    let all = all_entries(config)?;
-    let local_names = all
-        .iter()
-        .filter(|skill| skill.scope == Scope::Local)
-        .map(|skill| skill.name.clone())
-        .collect::<BTreeSet<_>>();
-
-    Ok(all
-        .into_iter()
-        .filter(|skill| skill.scope == Scope::Local || !local_names.contains(&skill.name))
-        .collect())
-}
-
 fn read_entries(root: &Path, scope: Scope) -> Result<Vec<SkillEntry>, Box<dyn std::error::Error>> {
     let entries = match fs::read_dir(root) {
         Ok(entries) => entries,
@@ -229,6 +224,26 @@ fn skill_metadata(content: &str) -> Option<&str> {
     let content = content.strip_prefix("---\n")?;
     let end = content.find("\n---\n")?;
     Some(&content[..end])
+}
+
+/// Returns all skill entries for autocompletion.
+///
+/// Local skills are listed first, then global skills. Both are sorted
+/// alphabetically within their scope.
+pub fn all_entries_for_completion(
+    config: Option<&str>,
+) -> Result<Vec<CompletionSkillEntry>, Box<dyn std::error::Error>> {
+    let all = all_entries(config)?;
+    Ok(all
+        .into_iter()
+        .map(|entry| CompletionSkillEntry {
+            name: entry.name,
+            scope: match entry.scope {
+                Scope::Local => CompletionScope::Local,
+                Scope::Global => CompletionScope::Global,
+            },
+        })
+        .collect())
 }
 
 fn instruction_content(content: &str) -> &str {

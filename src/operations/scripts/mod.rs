@@ -5,7 +5,6 @@
 //! `~/.agents/scripts` directory. When the same script name exists in both
 //! locations, the local script takes priority.
 
-use std::collections::BTreeSet;
 use std::fs;
 use std::io;
 use std::path::{Component, Path, PathBuf};
@@ -29,6 +28,29 @@ struct ScriptEntry {
     name: String,
     path: PathBuf,
     scope: Scope,
+}
+
+/// Completion entry for scripts (exposed for autocompletion).
+#[derive(Clone)]
+pub struct CompletionScriptEntry {
+    pub name: String,
+    pub scope: CompletionScope,
+}
+
+#[derive(Clone, Copy, PartialEq)]
+pub enum CompletionScope {
+    Local,
+    Global,
+}
+
+impl CompletionScope {
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Local => "local",
+            Self::Global => "global",
+        }
+    }
+
 }
 
 /// Runs a named script from `.agents/scripts`.
@@ -75,19 +97,6 @@ pub fn show(name: &str) -> Result<(), Box<dyn std::error::Error>> {
     let content = fs::read_to_string(&script_path)?;
     print!("{content}");
     Ok(())
-}
-
-/// Returns available script names from local and global `.agents/scripts` directories.
-///
-/// Local scripts take priority: if a script with the same name exists in both
-/// locations, only the local name is returned. Names are sorted alphabetically.
-pub fn names() -> Result<Vec<String>, Box<dyn std::error::Error>> {
-    let mut result: Vec<String> = entries()
-        .into_iter()
-        .map(|entry| entry.name)
-        .collect();
-    result.sort();
-    Ok(result)
 }
 
 /// Parses a script reference that may include a scope prefix.
@@ -150,23 +159,6 @@ fn all_entries() -> Vec<ScriptEntry> {
     result
 }
 
-/// Returns all script entries from local and global directories.
-///
-/// Local scripts are listed first. Global scripts with the same name as a local
-/// script are excluded.
-fn entries() -> Vec<ScriptEntry> {
-    let all = all_entries();
-    let local_names = all
-        .iter()
-        .filter(|entry| entry.scope == Scope::Local)
-        .map(|entry| entry.name.clone())
-        .collect::<BTreeSet<_>>();
-
-    all.into_iter()
-        .filter(|entry| entry.scope == Scope::Local || !local_names.contains(&entry.name))
-        .collect()
-}
-
 /// Returns the local `.agents/scripts` directory path.
 ///
 /// If inside a git repository, uses the repository root. Otherwise, uses the
@@ -220,6 +212,23 @@ fn read_entries(dir: PathBuf, scope: Scope) -> Vec<ScriptEntry> {
     }
 
     scripts
+}
+
+/// Returns all script entries for autocompletion.
+///
+/// Local scripts are listed first, then global scripts. Both are sorted
+/// alphabetically within their scope.
+pub fn all_entries_for_completion() -> Vec<CompletionScriptEntry> {
+    all_entries()
+        .into_iter()
+        .map(|entry| CompletionScriptEntry {
+            name: entry.name,
+            scope: match entry.scope {
+                Scope::Local => CompletionScope::Local,
+                Scope::Global => CompletionScope::Global,
+            },
+        })
+        .collect()
 }
 
 /// Ensures a file has the user execute permission bit set.

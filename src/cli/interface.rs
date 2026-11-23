@@ -121,6 +121,27 @@ pub enum Commands {
         #[arg(last = true, add = ArgValueCompleter::new(crate::cli::completion::script_args_candidates))]
         args: Vec<String>,
     },
+    /// Send a prompt with system instructions (same as running gareth with --skill/--mcp)
+    Instruction {
+        /// Name of the MCP server in the configuration
+        #[arg(
+            long,
+            value_name = "SERVER",
+            add = ArgValueCompleter::new(crate::cli::completion::mcp_candidates)
+        )]
+        mcp: Option<String>,
+
+        /// Name of a skill to add as system instructions
+        #[arg(
+            long,
+            value_name = "SKILL",
+            add = ArgValueCompleter::new(crate::cli::completion::skill_candidates)
+        )]
+        skill: Option<String>,
+
+        /// Prompt passed to the language model
+        prompt: Vec<String>,
+    },
 }
 
 /// Cache management actions.

@@ -77,6 +77,37 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
             operations::scripts::run(name, args)?;
             return Ok(());
         }
+        Some(cli::Commands::Instruction { mcp, skill, prompt }) => {
+            // Re-parse CLI args with the instruction subcommand's values.
+            let instruction_args = cli::Cli {
+                prompt: prompt.clone(),
+                mcp: mcp.clone(),
+                skill: skill.clone(),
+                provider: args.provider.clone(),
+                model: args.model.clone(),
+                profile: args.profile.clone(),
+                config: args.config.clone(),
+                verbose: args.verbose,
+                dump: args.dump,
+                trace: false,
+                command: None,
+            };
+            let stdin = util::get_stdin()?;
+            let service = core::Service::new(
+                instruction_args.verbose,
+                instruction_args.config.as_deref(),
+                instruction_args.provider.as_deref(),
+                instruction_args.profile.as_deref(),
+                instruction_args.model.as_deref(),
+            )?;
+            let system_instruction = instruction_args
+                .skill
+                .as_deref()
+                .map(|name| operations::skills::load(instruction_args.config.as_deref(), name))
+                .transpose()?;
+            execute(&service, &instruction_args, stdin, system_instruction.as_deref()).await?;
+            return Ok(());
+        }
         Some(cli::Commands::Inspect { provider, model }) => {
             let provider_name = provider.as_str();
 
@@ -235,7 +266,8 @@ async fn execute(
         | Some(cli::Commands::Inspect { .. })
         | Some(cli::Commands::List { .. })
         | Some(cli::Commands::Show { .. })
-        | Some(cli::Commands::Script { .. }) => unreachable!(),
+        | Some(cli::Commands::Script { .. })
+        | Some(cli::Commands::Instruction { .. }) => unreachable!(),
         None => {
             let prompt_text = pipeline_request(&args.prompt, &stdin)
                 .or_else(|| system_instruction.map(|_| "Follow the system instructions.".into()))
