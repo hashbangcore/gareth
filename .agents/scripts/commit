@@ -6,14 +6,29 @@ importas -D "" prompt ELGETOPT_p
 elgetpositionals
 
 ifelse { eltest -n "$help" } {
-  echo "local:script [-h] [-p prompt] [files...]"
+  echo "script [-h] [-p prompt] [files...]"
 }
+
+backtick -E template {
+  git config --get commit.template
+}
+
+backtick -E convention {
+  cat ${template}
+}
+
 pipeline {
   larry "git status" "git diff --staged $@"
 }
-pipeline {
+
+backtick -E commit {
   gareth --skill commit --profile committer "$prompt"
 }
+
+pipeline {
+  printf "%s\n\n%s\n" "${commit}" "${convention}"
+}
+
 foreground {
- git commit "$@" -e -F -
+  git commit "$@" -e -F -
 }
