@@ -6,7 +6,7 @@ OpenAI-compatible endpoint and prints the answer.
 It is meant to be used in pipelines: the answer goes to the standard output,
 and the prompt can be written inline or piped in.
 
-**Also in Spanish:** [Read the Spanish version](./docs/es/README.md)
+**Also in Spanish:** [Read the Spanish version](./README.es.md)
 
 ---
 

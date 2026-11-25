@@ -6,7 +6,7 @@ Envía un prompt a un servidor compatible con OpenAI e imprime la respuesta.
 Está pensada para usarse en tuberías: la respuesta va a la salida estándar y
 el prompt se puede escribir en línea o por tubería.
 
-**También en inglés:** [Leer el README en inglés](../../)
+**También en inglés:** [Leer el README en inglés](./README.md)
 
 ---
 
