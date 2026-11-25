@@ -3,7 +3,7 @@
 use std::collections::HashMap;
 use std::future::Future;
 use std::io;
-use std::process::Stdio;
+use std::process::{Command as StdCommand, Stdio};
 use std::sync::{
     Arc,
     atomic::{AtomicBool, Ordering},
@@ -353,29 +353,110 @@ fn error_with_stderr(error: String, stderr: &std::sync::Mutex<String>) -> String
 
 fn resolve_header_value(value: &str) -> Result<String, McpError> {
     let mut result = String::with_capacity(value.len());
-    let mut remaining = value;
-    while let Some(start) = remaining.find("${") {
-        result.push_str(&remaining[..start]);
-        let expression = &remaining[start + 2..];
-        let Some(end) = expression.find('}') else {
-            return Err(McpError::Transport {
-                message: "unterminated ${...} environment reference in HTTP header".into(),
-            });
+    let mut cursor = 0;
+    while cursor < value.len() {
+        let Some((start, kind)) = next_header_expression(value, cursor) else {
+            result.push_str(&value[cursor..]);
+            break;
         };
-        let name = &expression[..end];
-        if name.is_empty() {
+        result.push_str(&value[cursor..start]);
+        let content_start = start + kind.len() + 1;
+        let end = expression_end(value, content_start).ok_or_else(|| McpError::Transport {
+            message: format!("unterminated {kind}(...) expression in HTTP header"),
+        })?;
+        let expression = &value[content_start..end];
+        let resolved = match kind {
+            "env" => {
+                if expression.is_empty() {
+                    return Err(McpError::Transport {
+                        message: "empty environment variable name in HTTP header".into(),
+                    });
+                }
+                std::env::var(expression).map_err(|_| McpError::Transport {
+                    message: format!(
+                        "environment variable {expression} referenced by an HTTP header is not set"
+                    ),
+                })?
+            }
+            "sh" => run_header_command(expression)?,
+            _ => unreachable!(),
+        };
+        result.push_str(resolved.trim());
+        cursor = end + 1;
+    }
+    Ok(result)
+}
+
+fn next_header_expression(value: &str, from: usize) -> Option<(usize, &'static str)> {
+    ["env", "sh"]
+        .into_iter()
+        .filter_map(|kind| {
+            value[from..]
+                .match_indices(&format!("{kind}("))
+                .map(|(offset, _)| from + offset)
+                .find(|index| {
+                    value[..*index]
+                        .chars()
+                        .next_back()
+                        .is_none_or(|ch| !ch.is_ascii_alphanumeric() && ch != '_')
+                })
+                .map(|index| (index, kind))
+        })
+        .min_by_key(|(index, _)| *index)
+}
+
+fn expression_end(value: &str, content_start: usize) -> Option<usize> {
+    let mut depth = 1usize;
+    let mut quote = None;
+    let mut escaped = false;
+    for (offset, ch) in value[content_start..].char_indices() {
+        if escaped {
+            escaped = false;
+            continue;
+        }
+        match (quote, ch) {
+            (Some('\''), '\'') | (Some('"'), '"') => quote = None,
+            (Some('\''), _) => {}
+            (Some('"'), '\\') | (None, '\\') => escaped = true,
+            (Some('"'), _) => {}
+            (None, '\'') | (None, '"') => quote = Some(ch),
+            (None, '(') => depth += 1,
+            (None, ')') => {
+                depth -= 1;
+                if depth == 0 {
+                    return Some(content_start + offset);
+                }
+            }
+            _ => {}
+        }
+    }
+    None
+}
+
+fn run_header_command(command: &str) -> Result<String, McpError> {
+    let output = match StdCommand::new("dash").arg("-c").arg(command).output() {
+        Err(error) if error.kind() == io::ErrorKind::NotFound => StdCommand::new("sh")
+            .arg("-c")
+            .arg(command)
+            .output()
+            .map_err(|error| McpError::Transport {
+                message: format!("could not run HTTP header command: {error}"),
+            })?,
+        Ok(output) => output,
+        Err(error) => {
             return Err(McpError::Transport {
-                message: "empty environment variable name in HTTP header".into(),
+                message: format!("could not run HTTP header command: {error}"),
             });
         }
-        let secret = std::env::var(name).map_err(|_| McpError::Transport {
-            message: format!("environment variable {name} referenced by an HTTP header is not set"),
-        })?;
-        result.push_str(&secret);
-        remaining = &expression[end + 1..];
+    };
+    if !output.status.success() {
+        return Err(McpError::Transport {
+            message: format!("HTTP header command failed with {}", output.status),
+        });
     }
-    result.push_str(remaining);
-    Ok(result)
+    String::from_utf8(output.stdout).map_err(|_| McpError::Transport {
+        message: "HTTP header command output is not UTF-8".into(),
+    })
 }
 
 fn parse_http_headers(
