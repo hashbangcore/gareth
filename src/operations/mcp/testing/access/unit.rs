@@ -44,23 +44,27 @@ fn takes_the_question_from_the_input() {
 
 #[test]
 fn keeps_the_instructions_of_the_server() {
-    let text = system_message("use the tools", "nixos", None);
-    assert!(text.contains("nixos server"));
-    assert!(text.contains("use the tools"));
+    let text = system_message("use the tools", None);
+    assert_eq!(text.as_deref(), Some("use the tools"));
 }
 
 #[test]
 fn leaves_out_the_instructions_when_there_are_none() {
-    let text = system_message("   ", "nixos", None);
-    assert!(text.contains("nixos server"));
-    assert!(!text.contains("   \n\n"));
+    let text = system_message("   ", None);
+    assert_eq!(text, None);
 }
 
 #[test]
-fn adds_skill_content_as_a_system_instruction_block() {
-    let text = system_message("", "filesystem", Some("Follow the documentation style."));
+fn keeps_skill_content_without_wrapping_it() {
+    let text = system_message("", Some("  Follow the documentation style.  "));
+    assert_eq!(text.as_deref(), Some("Follow the documentation style."));
+}
 
-    assert!(text.contains(
-        ":: SYSTEM INSTRUCTION ::\nFollow the documentation style.\n:: END SYSTEM INSTRUCTION ::"
-    ));
+#[test]
+fn joins_server_and_skill_instructions() {
+    let text = system_message("Use the music server.", Some("Keep answers concise."));
+    assert_eq!(
+        text.as_deref(),
+        Some("Use the music server.\n\nKeep answers concise.")
+    );
 }

@@ -128,40 +128,6 @@ fn local_script_takes_priority_over_global_with_same_name() {
 }
 
 #[test]
-fn resolve_script_prioritizes_local_over_global() {
-    let tmp = std::env::temp_dir().join(unique_id("priority"));
-    let local_dir = tmp.join("local/.agents/scripts");
-    let global_dir = tmp.join("global/.agents/scripts");
-    fs::create_dir_all(&local_dir).unwrap();
-    fs::create_dir_all(&global_dir).unwrap();
-
-    fs::write(local_dir.join("z.sh"), "#!/bin/sh\nexit 0").unwrap();
-    fs::write(global_dir.join("a.sh"), "#!/bin/sh\nexit 0").unwrap();
-    fs::write(global_dir.join("z.sh"), "#!/bin/sh\nexit 0").unwrap();
-
-    let old_home = std::env::var_os("HOME");
-    unsafe { std::env::set_var("HOME", tmp.join("global")) };
-    let old_dir = std::env::current_dir().unwrap();
-    std::env::set_current_dir(tmp.join("local")).unwrap();
-
-    // "z.sh" exists in both local and global — resolve_script should pick local.
-    let path = resolve_script("z.sh").unwrap();
-    assert!(path.to_string_lossy().contains("local"));
-
-    // "a.sh" exists only in global — resolve_script should find it.
-    let path = resolve_script("a.sh").unwrap();
-    assert!(path.to_string_lossy().contains("global"));
-
-    std::env::set_current_dir(old_dir).unwrap();
-    match old_home {
-        Some(h) => unsafe { std::env::set_var("HOME", h) },
-        None => unsafe { std::env::remove_var("HOME") },
-    }
-
-    fs::remove_dir_all(tmp).unwrap();
-}
-
-#[test]
 fn resolve_script_finds_global_when_local_does_not_exist() {
     let tmp = std::env::temp_dir().join(unique_id("global"));
     let local_dir = tmp.join("local/.agents/scripts");
