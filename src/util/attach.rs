@@ -51,6 +51,29 @@ pub fn extract_attachments_from_input(input: &str) -> Vec<Attachment> {
     attachments
 }
 
+/// Formats a request, standard input, and readable file attachments as user content.
+pub fn format_user_content(request: &str, stdin: &str) -> String {
+    let attachments = extract_attachments_from_input(request);
+    let attached_files = format_attached_files(
+        if stdin.trim().is_empty() {
+            None
+        } else {
+            Some(stdin)
+        },
+        &attachments,
+    );
+
+    let mut content = request.trim().to_string();
+    if let Some(block) = attached_files {
+        if !content.is_empty() {
+            content.push_str("\n\n");
+        }
+        content.push_str(&block);
+    }
+
+    content
+}
+
 /// Formats stdin and file attachments into a single attached files block.
 pub fn format_attached_files(stdin: Option<&str>, attachments: &[Attachment]) -> Option<String> {
     let mut sections = Vec::new();

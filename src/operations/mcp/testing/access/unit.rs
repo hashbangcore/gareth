@@ -32,20 +32,6 @@ fn appends_all_tool_results() {
 }
 
 #[test]
-fn includes_stdin_with_the_command_line_question() {
-    let prompt = vec!["how".to_string(), "is it".to_string()];
-    let question = question(&prompt, "attached text");
-
-    assert!(question.starts_with("how is it"));
-    assert!(question.contains("attached text"));
-}
-
-#[test]
-fn takes_the_question_from_the_input() {
-    assert_eq!(question(&[], "  a question\n"), "a question");
-}
-
-#[test]
 fn keeps_the_instructions_of_the_server() {
     let text = system_message("use the tools", None);
     assert_eq!(text.as_deref(), Some("use the tools"));

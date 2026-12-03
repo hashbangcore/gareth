@@ -35,29 +35,11 @@ fn build_messages(
     stdin: &str,
     system_instruction: Option<&str>,
 ) -> Vec<core::Message> {
-    let attachments = attach::extract_attachments_from_input(request);
-    let attached_files = attach::format_attached_files(
-        if stdin.trim().is_empty() {
-            None
-        } else {
-            Some(stdin)
-        },
-        &attachments,
-    );
-
     let mut messages = Vec::new();
     if let Some(instruction) = system_instruction {
         messages.push(core::Message::system(instruction.trim()));
     }
-    let mut prompt = String::new();
-    prompt.push_str(request.trim());
-    if let Some(block) = attached_files {
-        if !prompt.is_empty() {
-            prompt.push_str("\n\n");
-        }
-        prompt.push_str(&block);
-    }
-
+    let prompt = attach::format_user_content(request, stdin);
     messages.push(core::Message::user(&prompt));
     messages
 }

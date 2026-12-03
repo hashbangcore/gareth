@@ -3,7 +3,7 @@
 use std::path::PathBuf;
 
 use crate::core;
-use crate::util::{terminal, text};
+use crate::util::{attach, terminal, text};
 
 use super::client::Client;
 use super::config::{Config, ConfigError};
@@ -53,13 +53,14 @@ pub async fn dispatch(
     let answer = client.initialize().await?;
     let mut offered = client.list_tools().await?;
 
-    let question = question(options.prompt, &stdin);
-    let question = if question.trim().is_empty() && options.system_instruction.is_some() {
+    let request = options.prompt.join(" ");
+    let request = if request.trim().is_empty() && options.system_instruction.is_some() {
         "Follow the system instructions and use the available tools as needed.".to_string()
     } else {
-        question
+        request
     };
-    if question.trim().is_empty() {
+    let user_content = attach::format_user_content(&request, &stdin);
+    if user_content.trim().is_empty() {
         return Err("no question given".into());
     }
 
@@ -72,7 +73,7 @@ pub async fn dispatch(
     if let Some(instructions) = instructions.as_deref() {
         messages.push(core::Message::system(instructions));
     }
-    messages.push(core::Message::user(&question));
+    messages.push(core::Message::user(&user_content));
     if args.dump {
         terminal::print_prompt(&core::describe(&messages, &tools));
         return Ok(());
@@ -147,21 +148,6 @@ fn append_tool_results(messages: &mut Vec<core::Message>, results: &[(core::Tool
             .iter()
             .map(|(call, result)| core::Message::tool(call, result)),
     );
-}
-
-/// Builds the question of the user from the command line and the input.
-fn question(prompt: &[String], stdin: &str) -> String {
-    let prompt = prompt.join(" ");
-    let stdin = stdin.trim();
-
-    if prompt.is_empty() {
-        return stdin.to_string();
-    }
-    if stdin.is_empty() {
-        return prompt;
-    }
-
-    format!("{prompt}\n\nAdditional context:\n{stdin}")
 }
 
 /// Builds the instructions the model gets from the server.

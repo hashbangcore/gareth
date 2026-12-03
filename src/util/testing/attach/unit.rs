@@ -77,3 +77,12 @@ fn formats_stdin_before_attachments() {
     assert!(block.contains("-- FILE: notes.txt --\n      one\n      two"));
     assert!(block.ends_with("\n\n:: END ATTACHED FILES ::"));
 }
+
+#[test]
+fn formats_request_and_stdin_as_user_content() {
+    let content = format_user_content("  summarize this  ", "piped input");
+
+    assert!(content.starts_with("summarize this\n\n:: ATTACHED FILES ::"));
+    assert!(content.contains("-- FILE: STDIN --\n      piped input"));
+    assert!(content.ends_with(":: END ATTACHED FILES ::"));
+}
