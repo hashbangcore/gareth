@@ -289,10 +289,17 @@ fn has_no_discovery_matches(result: &str) -> bool {
 
 /// Builds the question of the user from the command line and the input.
 fn question(prompt: &[String], stdin: &str) -> String {
-    if !prompt.is_empty() {
-        return prompt.join(" ");
+    let prompt = prompt.join(" ");
+    let stdin = stdin.trim();
+
+    if prompt.is_empty() {
+        return stdin.to_string();
     }
-    stdin.trim().to_string()
+    if stdin.is_empty() {
+        return prompt;
+    }
+
+    format!("{prompt}\n\nAdditional context:\n{stdin}")
 }
 
 /// Builds the instructions the model gets from the server.
