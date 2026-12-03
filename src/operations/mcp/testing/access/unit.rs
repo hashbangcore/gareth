@@ -10,7 +10,7 @@ fn tool_call(id: &str, name: &str) -> core::ToolCall {
 }
 
 #[test]
-fn appends_all_tool_results_before_a_follow_up() {
+fn appends_all_tool_results() {
     let calls = vec![tool_call("call-1", "search"), tool_call("call-2", "list")];
     let mut messages = vec![core::Message::assistant(calls.clone())];
     let results = vec![
@@ -18,14 +18,14 @@ fn appends_all_tool_results_before_a_follow_up() {
         (calls[1].clone(), "second result".to_string()),
     ];
 
-    append_tool_results(&mut messages, &results, Some("continue"));
+    append_tool_results(&mut messages, &results);
 
     assert_eq!(
         messages
             .iter()
             .map(|message| message.role.label())
             .collect::<Vec<_>>(),
-        ["ASSISTANT", "TOOL", "TOOL", "USER"]
+        ["ASSISTANT", "TOOL", "TOOL"]
     );
     assert_eq!(messages[1].tool_call_id.as_deref(), Some("call-1"));
     assert_eq!(messages[2].tool_call_id.as_deref(), Some("call-2"));
