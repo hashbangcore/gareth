@@ -65,14 +65,14 @@ pub async fn dispatch(
 
     let instructions = system_message(
         answer.instructions.as_deref().unwrap_or_default(),
-        &answer.server_info.name,
         options.system_instruction,
     );
     let mut tools: Vec<core::Tool> = offered.iter().map(to_tool).collect();
-    let mut messages = vec![
-        core::Message::system(&instructions),
-        core::Message::user(&question),
-    ];
+    let mut messages = Vec::new();
+    if let Some(instructions) = instructions.as_deref() {
+        messages.push(core::Message::system(instructions));
+    }
+    messages.push(core::Message::user(&question));
     let mut empty_discovery_retries = 0;
 
     if args.dump {
@@ -296,29 +296,14 @@ fn question(prompt: &[String], stdin: &str) -> String {
 }
 
 /// Builds the instructions the model gets from the server.
-fn system_message(instructions: &str, server: &str, skill: Option<&str>) -> String {
-    let mut text = format!(
-        "You can call the tools of the {server} server to answer the question. \
-         Use them when the question needs information you do not have, and answer \
-         with what you know when you do not need them."
-    );
+fn system_message(instructions: &str, skill: Option<&str>) -> Option<String> {
+    let parts = [Some(instructions.trim()), skill.map(str::trim)]
+        .into_iter()
+        .flatten()
+        .filter(|part| !part.is_empty())
+        .collect::<Vec<_>>();
 
-    let instructions = instructions.trim();
-    if !instructions.is_empty() {
-        text.push_str("\n\n");
-        text.push_str(instructions);
-    }
-
-    if let Some(skill) = skill {
-        text.push_str("\n\n");
-        text.push_str(&crate::operations::skills::instruction_block(skill));
-    }
-
-    text.push_str(
-        "\n\nMCP tool-use requirements: Follow the server's instructions. If it exposes tools whose purpose is to search, find, or list other tools, treat that as a discovery interface: discover the relevant operation, then invoke it. A search for tools must describe the task and data domain, not just copy a literal identifier, package name, or other value from the user's request; pass that value as an argument to the discovered operation. If discovery returns no matches, retry with broader task words and use any available tool-catalog listing before concluding that no tool can help. Use the exact tool names and argument schemas returned by discovery. When a tool returns a plan or instructions to call further tools, carry out those calls and report the resulting information; do not present the plan itself as the completed answer.",
-    );
-
-    text
+    (!parts.is_empty()).then(|| parts.join("\n\n"))
 }
 
 /// Turns a tool of the server into a tool for the model.
