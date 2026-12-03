@@ -50,7 +50,6 @@ impl CompletionScope {
             Self::Global => "global",
         }
     }
-
 }
 
 /// Runs a named script from `.agents/scripts`.
@@ -139,7 +138,11 @@ fn resolve_script(name: &str) -> Result<PathBuf, Box<dyn std::error::Error>> {
         .next()
         .map(|entry| entry.path)
         .ok_or_else(|| {
-            io::Error::new(io::ErrorKind::NotFound, format!("script '{bare_name}' not found")).into()
+            io::Error::new(
+                io::ErrorKind::NotFound,
+                format!("script '{bare_name}' not found"),
+            )
+            .into()
         })
 }
 
@@ -277,7 +280,17 @@ fn execute(script: &Path, args: &[String]) -> Result<(), Box<dyn std::error::Err
 ///
 /// Only includes variables that are currently set in the environment.
 fn env_vars() -> Vec<(&'static str, String)> {
-    let vars = ["EDITOR", "HOME", "PAGER", "PATH", "PROMPT", "PWD", "TERM"];
+    let vars = [
+        "EDITOR",
+        "HOME",
+        "PAGER",
+        "PATH",
+        "SWAYSOCK",
+        "PROMPT",
+        "PWD",
+        "TERM",
+        "XDG_RUNTIME_DIR",
+    ];
     vars.into_iter()
         .filter_map(|key| std::env::var(key).ok().map(|v| (key, v)))
         .collect()
