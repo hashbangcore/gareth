@@ -414,13 +414,12 @@ impl Service {
     ///
     /// Returns an error when the endpoint cannot be reached, when it answers
     /// with a failure or when the answer cannot be read.
-    pub async fn complete(&self, content: &str) -> Result<String, ServiceError> {
-        send_trace(":: REQUEST ::", content).await;
+    pub async fn complete(&self, messages: &[Message]) -> Result<String, ServiceError> {
+        send_trace(":: REQUEST ::", &describe(messages, &[])).await;
 
-        let messages = vec![Message::user(content)];
         let body = ChatRequest {
             model: self.model.clone(),
-            messages: &messages,
+            messages,
             tools: Vec::new(),
         };
 

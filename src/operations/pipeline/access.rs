@@ -10,17 +10,17 @@ pub async fn dispatch(
     stdin: String,
     system_instruction: Option<&str>,
 ) -> Result<(), Box<dyn std::error::Error>> {
-    let prompt = build_prompt(request, &stdin, system_instruction);
+    let messages = build_messages(request, &stdin, system_instruction);
 
     if args.dump {
-        terminal::print_prompt(&prompt);
+        terminal::print_prompt(&core::describe(&messages, &[]));
         return Ok(());
     }
 
-    let response = service.complete(&prompt).await?;
+    let response = service.complete(&messages).await?;
 
     if args.verbose {
-        terminal::print_labeled("USER", &prompt);
+        terminal::print_labeled("USER", &messages.last().unwrap().content);
         terminal::print_labeled("LLM", response.trim());
     } else {
         println!("{}", terminal::render_markdown(&response));
@@ -30,7 +30,11 @@ pub async fn dispatch(
 }
 
 /// Builds the prompt that is sent to the model.
-fn build_prompt(request: &str, stdin: &str, system_instruction: Option<&str>) -> String {
+fn build_messages(
+    request: &str,
+    stdin: &str,
+    system_instruction: Option<&str>,
+) -> Vec<core::Message> {
     let attachments = attach::extract_attachments_from_input(request);
     let attached_files = attach::format_attached_files(
         if stdin.trim().is_empty() {
@@ -41,20 +45,21 @@ fn build_prompt(request: &str, stdin: &str, system_instruction: Option<&str>) ->
         &attachments,
     );
 
-    let mut prompt = String::new();
+    let mut messages = Vec::new();
     if let Some(instruction) = system_instruction {
-        prompt.push_str(&crate::operations::skills::instruction_block(instruction));
-        prompt.push_str("\n\n");
+        messages.push(core::Message::system(instruction.trim()));
     }
-    prompt.push_str(":: USER HINT ::\n");
+    let mut prompt = String::new();
     prompt.push_str(request.trim());
-    prompt.push_str("\n:: END USER HINT ::");
     if let Some(block) = attached_files {
-        prompt.push_str("\n\n");
+        if !prompt.is_empty() {
+            prompt.push_str("\n\n");
+        }
         prompt.push_str(&block);
     }
 
-    prompt
+    messages.push(core::Message::user(&prompt));
+    messages
 }
 
 #[cfg(test)]

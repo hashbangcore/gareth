@@ -47,7 +47,6 @@ impl CompletionScope {
             Self::Global => "global",
         }
     }
-
 }
 
 /// Reads a named skill, preferring the repository-local directory.
@@ -130,7 +129,11 @@ fn skill_file(config: Option<&str>, name: &str) -> Result<PathBuf, Box<dyn std::
         .next()
         .map(|skill| skill.path)
         .ok_or_else(|| {
-            io::Error::new(io::ErrorKind::NotFound, format!("no skill named `{bare_name}`")).into()
+            io::Error::new(
+                io::ErrorKind::NotFound,
+                format!("no skill named `{bare_name}`"),
+            )
+            .into()
         })
 }
 
@@ -181,7 +184,8 @@ fn read_entries(root: &Path, scope: Scope) -> Result<Vec<SkillEntry>, Box<dyn st
         let entry = entry?;
         let path = entry.path();
         let skill_file = path.join("SKILL.md");
-        if path.is_dir() && skill_file.is_file()
+        if path.is_dir()
+            && skill_file.is_file()
             && let Some(name) = entry.file_name().to_str()
         {
             skills.push(SkillEntry {
@@ -255,14 +259,6 @@ fn instruction_content(content: &str) -> &str {
         return content;
     };
     &content[end + "\n---\n".len()..]
-}
-
-/// Wraps skill content in the system instruction block.
-pub fn instruction_block(instruction: &str) -> String {
-    format!(
-        ":: SYSTEM INSTRUCTION ::\n{}\n:: END SYSTEM INSTRUCTION ::",
-        instruction.trim()
-    )
 }
 
 #[cfg(test)]
