@@ -162,9 +162,6 @@ pub async fn dispatch(
 
                 if empty_discovery && empty_discovery_retries < 2 {
                     empty_discovery_retries += 1;
-                    messages.push(core::Message::user(
-                        "The tool discovery call returned no matching tools. Continue the task instead of answering yet: retry discovery using broad words for the task and its domain, removing any literal ID or specific target value from the search. If discovery still finds nothing, use any tool that lists the server's available tools, then invoke the appropriate operation with the original target as an argument.",
-                    ));
                 }
 
                 if client.take_tools_changed() {
