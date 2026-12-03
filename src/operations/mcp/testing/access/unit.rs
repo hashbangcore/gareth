@@ -32,9 +32,12 @@ fn appends_all_tool_results_before_a_follow_up() {
 }
 
 #[test]
-fn takes_the_question_from_the_command_line() {
+fn includes_stdin_with_the_command_line_question() {
     let prompt = vec!["how".to_string(), "is it".to_string()];
-    assert_eq!(question(&prompt, "ignored"), "how is it");
+    let question = question(&prompt, "attached text");
+
+    assert!(question.starts_with("how is it"));
+    assert!(question.contains("attached text"));
 }
 
 #[test]

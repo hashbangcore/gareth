@@ -1,25 +1,28 @@
-use super::build_prompt;
+use super::build_messages;
 
 #[test]
-fn wraps_the_request_in_the_user_hint_block() {
-    let prompt = build_prompt("a question", "", None);
-    assert!(prompt.contains(":: USER HINT ::\na question\n:: END USER HINT ::"));
-    assert!(!prompt.contains("ATTACHED FILES"));
+fn sends_the_request_as_user_content() {
+    let messages = build_messages("a question", "", None);
+    assert_eq!(messages.len(), 1);
+    assert_eq!(messages[0].role.label(), "USER");
+    assert_eq!(messages[0].content, "a question");
+    assert!(!messages[0].content.contains("ATTACHED FILES"));
 }
 
 #[test]
 fn attaches_the_stdin() {
-    let prompt = build_prompt("a question", "content\n", None);
-    assert!(prompt.contains(":: ATTACHED FILES ::"));
-    assert!(prompt.contains("content"));
+    let messages = build_messages("a question", "content\n", None);
+    assert!(messages[0].content.contains(":: ATTACHED FILES ::"));
+    assert!(messages[0].content.contains("content"));
 }
 
 #[test]
 fn adds_a_skill_before_the_user_prompt() {
-    let prompt = build_prompt("a question", "", Some("Keep docs concise."));
+    let messages = build_messages("a question", "", Some("Keep docs concise."));
 
-    assert!(prompt.starts_with(
-        ":: SYSTEM INSTRUCTION ::\nKeep docs concise.\n:: END SYSTEM INSTRUCTION ::\n\n"
-    ));
-    assert!(prompt.contains(":: USER HINT ::\na question\n:: END USER HINT ::"));
+    assert_eq!(messages.len(), 2);
+    assert_eq!(messages[0].role.label(), "SYSTEM");
+    assert_eq!(messages[0].content, "Keep docs concise.");
+    assert_eq!(messages[1].role.label(), "USER");
+    assert_eq!(messages[1].content, "a question");
 }

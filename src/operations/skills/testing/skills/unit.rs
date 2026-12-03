@@ -1,8 +1,7 @@
 use super::*;
 
 fn fixture(name: &str) -> (PathBuf, PathBuf) {
-    let root =
-        std::env::temp_dir().join(format!("gareth-skills-{}-{name}", std::process::id()));
+    let root = std::env::temp_dir().join(format!("gareth-skills-{}-{name}", std::process::id()));
     let config_path = root.join("config.json");
     fs::create_dir_all(root.join("skills/documentation")).unwrap();
     fs::write(
@@ -36,12 +35,4 @@ fn rejects_skill_names_that_can_escape_the_skills_directory() {
 
     assert_eq!(error.to_string(), "invalid skill name");
     fs::remove_dir_all(root).unwrap();
-}
-
-#[test]
-fn wraps_skill_content_in_a_system_instruction_block() {
-    assert_eq!(
-        instruction_block("  Keep docs concise.  "),
-        ":: SYSTEM INSTRUCTION ::\nKeep docs concise.\n:: END SYSTEM INSTRUCTION ::"
-    );
 }
